@@ -1,107 +1,183 @@
 import MuffinCore
 import SwiftUI
 
-/// macOS-style layout: grouped Form, labels on the left, switches, Windows options inline,
-/// advanced settings tucked away, Cancel/Start at the trailing edge.
+/// The default layout: a grouped macOS form read top to bottom
+/// (drive → image → Windows options → Start), with advanced settings folded away.
+/// Every Rufus feature is still here; only less common ones sit under the disclosure groups.
 struct MacLayout: View {
     @ObservedObject var m: Model
+    @State private var advancedDrive = false
+    @State private var advancedFormat = false
+    @State private var dropTargeted = false
 
     var body: some View {
         VStack(spacing: 0) {
             Form {
-                Section("Drive") {
-                    Picker("Device", selection: $m.diskID) {
-                        if m.disks.isEmpty { Text("No USB drive").tag(String?.none) }
-                        ForEach(m.disks) { Text($0.label).tag(Optional($0.id)) }
-                    }
-                    Toggle("Show external hard drives", isOn: $m.listUSBHardDrives)
-                        .onChange(of: m.listUSBHardDrives) { _ in m.refreshDisks() }
-                }
-
-                Section("Source") {
-                    Picker("Action", selection: $m.boot) {
-                        Text("Make bootable from image").tag(BootSelection.image)
-                        Text("Erase only").tag(BootSelection.nonBootable)
-                    }
-                    if m.boot == .image {
-                        LabeledContent("Image") {
-                            HStack {
-                                Text(m.image?.lastPathComponent ?? "None").foregroundStyle(.secondary)
-                                    .lineLimit(1).truncationMode(.middle)
-                                Menu("Choose…") {
-                                    Button("Download Windows from Microsoft…") { m.showDownload = true }
-                                } primaryAction: {
-                                    m.pickImage()
-                                }
-                                .fixedSize()
-                            }
-                        }
-                        if let info = m.info {
-                            LabeledContent("Detected", value: info.isWindows ? "Windows installer" : "Bootable disk image (written as-is)")
-                        }
-                    }
-                }
-
-                if !m.isDD {
-                    Section("Format") {
-                        Picker("Partition scheme", selection: $m.scheme) {
-                            Text("GPT — UEFI").tag(WriteOptions.Scheme.gpt)
-                            Text("MBR — BIOS and UEFI").tag(WriteOptions.Scheme.mbr)
-                        }
-                        if m.isWindows {
-                            Picker("File system", selection: $m.windowsFS) {
-                                Text("FAT32 — splits files over 4 GB").tag(WindowsFileSystem.fat32)
-                                Text("NTFS — adds a UEFI:NTFS partition").tag(WindowsFileSystem.ntfs)
-                            }
-                        }
-                        if m.boot == .nonBootable {
-                            Picker("File system", selection: $m.fileSystem) {
-                                Text("FAT32").tag(Writer.FileSystem.fat32)
-                                Text("exFAT").tag(Writer.FileSystem.exfat)
-                            }
-                        }
-                        TextField("Name", text: $m.label)
-                    }
-                }
-
-                if m.isWindows {
-                    Section("Windows Setup") {
-                        ForEach(wueOptions, id: \.0) { wueToggle(m, $0.0, $0.1).toggleStyle(.switch) }
-                        wueToggle(m, "Create a local account", .setUser).toggleStyle(.switch)
-                        if m.wue.contains(.setUser) {
-                            TextField("Username", text: $m.username)
-                        }
-                    }
-                }
+                driveSection
+                imageSection
+                if m.isWindows { windowsSection }
+                advancedSection
             }
             .formStyle(.grouped)
+            .disabled(m.busy)
 
             Divider()
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    ProgressView(value: m.busy ? m.progress : (m.status == "READY" && m.progress == 1 ? 1 : 0))
-                    Text(m.busy ? "\(Int(m.progress * 100))%" : "").monospacedDigit().frame(width: 40, alignment: .trailing)
-                }
-                HStack {
-                    Text(m.busy ? "\(m.status) · \(m.elapsedText)" : m.status.capitalized)
-                        .font(.callout).foregroundStyle(.secondary).lineLimit(1)
-                    Spacer()
-                    Button { m.showLog = true } label: { Image(systemName: "doc.text") }.help("Log")
-                    Button { m.pickSaveDrive() } label: { Image(systemName: "square.and.arrow.down") }
-                        .help("Save the drive to an image").disabled(m.busy || m.disk == nil)
-                    Button { m.computeHashes() } label: { Image(systemName: "number") }
-                        .help("Compute image checksums").disabled(m.busy || m.image == nil)
-                    if m.busy {
-                        Button("Cancel") { m.cancel() }.keyboardShortcut(.cancelAction)
+            footer.padding(14)
+        }
+        .frame(width: 520)
+        .frame(minHeight: 600)
+    }
+
+    // MARK: 1. Drive
+
+    private var driveSection: some View {
+        Section(L("IDS_DEVICE_TXT")) {
+            if m.disks.isEmpty {
+                Label(L("MUFFIN_NO_DRIVE"), systemImage: "externaldrive.badge.questionmark")
+                    .foregroundStyle(.secondary)
+            } else {
+                Picker(selection: $m.diskID) {
+                    ForEach(m.disks) { disk in
+                        Label(disk.label, systemImage: disk.removable ? "externaldrive" : "externaldrive.fill").tag(Optional(disk.id))
                     }
-                    Button("Start") { m.requestStart(askWindowsOptions: false) }
-                        .keyboardShortcut(.defaultAction)
-                        .disabled(!m.canStart)
+                } label: {
+                    Image(systemName: "externaldrive.fill").foregroundStyle(.tint)
                 }
             }
-            .padding(14)
         }
-        .frame(width: 500)
-        .frame(minHeight: 560)
+    }
+
+    // MARK: 2. Image
+
+    private var imageSection: some View {
+        Section(L("IDS_BOOT_SELECTION_TXT")) {
+            Picker("", selection: $m.boot) {
+                Text(L("MSG_280")).tag(BootSelection.image)
+                Text(L("MSG_279")).tag(BootSelection.nonBootable)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+
+            if m.boot == .image {
+                HStack(spacing: 12) {
+                    Image(systemName: m.image == nil ? "arrow.down.doc" : (m.isWindows ? "macwindow" : "opticaldisc"))
+                        .font(.system(size: 26)).foregroundStyle(.tint).frame(width: 36)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(m.image?.lastPathComponent ?? L("MUFFIN_DROP"))
+                            .lineLimit(1).truncationMode(.middle)
+                            .foregroundStyle(m.image == nil ? .secondary : .primary)
+                        if let desc = m.imageDescription {
+                            Text(desc).font(.caption).foregroundStyle(.secondary)
+                        } else if m.image != nil {
+                            ProgressView().controlSize(.mini)
+                        }
+                    }
+                    Spacer(minLength: 8)
+                    Button(L("IDC_SELECT") + "…") { m.pickImage() }
+                    Button(L("MSG_040") + "…") { m.showDownload = true }
+                        .help(L("MSG_921"))
+                }
+                .padding(.vertical, 6)
+                .background(RoundedRectangle(cornerRadius: 8).strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [5]))
+                    .foregroundStyle(dropTargeted ? Color.accentColor : Color.clear).padding(-4))
+                .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { m.handleDrop($0) }
+            }
+        }
+    }
+
+    // MARK: 3. Windows options (Rufus' post-START dialog, shown inline)
+
+    private var windowsSection: some View {
+        Section(L("MSG_327")) {
+            if !m.hasWimlib {
+                Label(L("MUFFIN_WIMLIB"), systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange).textSelection(.enabled)
+            }
+            ForEach(wueOptions.prefix(2), id: \.key) { wueToggle(m, L($0.key), $0.flag).toggleStyle(.switch) }
+            wueToggle(m, L("MSG_333"), .setUser).toggleStyle(.switch)
+            if m.wue.contains(.setUser) {
+                TextField(L("MSG_333"), text: $m.username).labelsHidden()
+            }
+            ForEach(wueOptions.dropFirst(2), id: \.key) { wueToggle(m, L($0.key), $0.flag).toggleStyle(.switch) }
+            DisclosureGroup(L("MSG_347")) {
+                ForEach(wueExpertOptions, id: \.key) { wueToggle(m, L($0.key), $0.flag).toggleStyle(.switch) }
+            }
+        }
+    }
+
+    // MARK: Advanced (Rufus' "advanced drive properties" and "format options")
+
+    private var advancedSection: some View {
+        Section {
+            DisclosureGroup(L("MSG_121", L("MSG_119")), isExpanded: $advancedDrive) {
+                Picker(L("IDS_PARTITION_TYPE_TXT"), selection: $m.scheme) {
+                    Text("GPT").tag(WriteOptions.Scheme.gpt)
+                    Text("MBR").tag(WriteOptions.Scheme.mbr)
+                }
+                .disabled(m.isDD)
+                .help(L("MSG_163"))
+                LabeledContent(L("IDS_TARGET_SYSTEM_TXT"), value: m.targetSystem)
+                Toggle(L("IDC_LIST_USB_HDD"), isOn: $m.listUSBHardDrives)
+                    .help(L("MSG_170"))
+                    .onChange(of: m.listUSBHardDrives) { _ in m.refreshDisks() }
+            }
+            DisclosureGroup(L("MSG_121", L("MSG_120")), isExpanded: $advancedFormat) {
+                if m.isWindows {
+                    Picker(L("IDS_FILE_SYSTEM_TXT"), selection: $m.windowsFS) {
+                        Text(L("MSG_030", "FAT32")).tag(WindowsFileSystem.fat32)
+                        Text("NTFS").tag(WindowsFileSystem.ntfs)
+                    }
+                } else if m.boot == .nonBootable {
+                    Picker(L("IDS_FILE_SYSTEM_TXT"), selection: $m.fileSystem) {
+                        Text(L("MSG_030", "FAT32")).tag(Writer.FileSystem.fat32)
+                        Text("exFAT").tag(Writer.FileSystem.exfat)
+                    }
+                }
+                if !m.isDD {
+                    TextField(L("IDS_LABEL_TXT"), text: $m.label)
+                }
+            }
+        }
+    }
+
+    // MARK: Status and actions
+
+    private var footer: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                ProgressView(value: m.busy ? m.progress : (m.isReady && m.finishedDisk != nil ? 1 : 0))
+                Text(m.busy ? m.elapsedText : "").font(.caption).monospacedDigit().foregroundStyle(.secondary)
+            }
+            HStack(spacing: 8) {
+                Text(m.finishedDisk != nil && !m.busy ? L("MUFFIN_DONE") : m.statusText)
+                    .font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                Spacer()
+            }
+            HStack(spacing: 6) {
+                Group {
+                    iconButton("info.circle", L("MSG_302")) { m.showAbout = true }
+                    iconButton("doc.text", L("MSG_303")) { m.showLog = true }
+                    iconButton("square.and.arrow.down", L("MSG_304")) { m.pickSaveDrive() }
+                        .disabled(m.busy || m.disk == nil)
+                    iconButton("number", L("MSG_272")) { m.computeHashes() }
+                        .disabled(m.busy || m.image == nil || m.boot != .image)
+                    LanguageMenu()
+                }
+                .buttonStyle(.borderless)
+                Text(devicesFound(m.disks.count)).font(.caption).foregroundStyle(.tertiary)
+                Spacer()
+                if m.finishedDisk != nil && !m.busy {
+                    Button { m.eject() } label: { Label(L("MUFFIN_EJECT"), systemImage: "eject") }
+                }
+                if m.busy {
+                    Button(L("MSG_007")) { m.cancel() }.keyboardShortcut(.cancelAction)
+                }
+                Button(L("IDC_START")) { m.requestStart(askWindowsOptions: false) }
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!m.canStart)
+                    .help(L("MSG_171"))
+            }
+        }
     }
 }

@@ -19,20 +19,20 @@ struct DownloadSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Download ISO Image").font(.headline)
+            Text(L("MSG_149")).font(.headline)
             Form {
-                Picker("Version", selection: $releaseIndex) {
+                Picker(L("MSG_135"), selection: $releaseIndex) {
                     ForEach(WindowsDownload.releases.indices, id: \.self) { Text(WindowsDownload.releases[$0].name).tag($0) }
                 }
-                Picker("Edition", selection: $editionIndex) {
+                Picker(L("MSG_137"), selection: $editionIndex) {
                     ForEach(release.editions.indices, id: \.self) { Text(release.editions[$0].name).tag($0) }
                 }
-                Picker("Language", selection: $language) {
+                Picker(L("MSG_138"), selection: $language) {
                     if languages.isEmpty { Text(loading == nil ? "—" : "Loading…").tag(WindowsDownload.Language?.none) }
                     ForEach(languages, id: \.self) { Text($0.name).tag(Optional($0)) }
                 }
                 .disabled(languages.isEmpty)
-                Picker("Architecture", selection: $link) {
+                Picker(L("MSG_139"), selection: $link) {
                     if links.isEmpty { Text(loading == nil ? "—" : "Loading…").tag(WindowsDownload.Link?.none) }
                     ForEach(links, id: \.self) { Text($0.arch).tag(Optional($0)) }
                 }
@@ -42,10 +42,10 @@ struct DownloadSheet: View {
                 if let loading { ProgressView().controlSize(.small); Text(loading).foregroundStyle(.secondary) }
                 if let error { Text(error).foregroundStyle(.red).lineLimit(2) }
                 Spacer()
-                Button("Cancel", role: .cancel) { m.showDownload = false }
-                Button("Download") { save() }.keyboardShortcut(.defaultAction).disabled(link == nil || m.busy)
+                Button(L("MSG_007"), role: .cancel) { m.showDownload = false }
+                Button(L("MSG_040")) { save() }.keyboardShortcut(.defaultAction).disabled(link == nil || m.busy)
             }
-            Text("Official images from Microsoft's servers. Links are valid for 24 hours.")
+            Text(L("MSG_921"))
                 .font(.caption).foregroundStyle(.secondary)
         }
         .padding(18)

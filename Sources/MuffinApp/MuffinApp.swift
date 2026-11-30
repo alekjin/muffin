@@ -4,13 +4,14 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum Layout: String, CaseIterable {
-    case rufus = "Rufus"
     case mac = "Mac"
+    case rufus = "Rufus"
 }
 
 @main
 struct MuffinApp: App {
-    @AppStorage("layout") private var layout: Layout = .rufus
+    @AppStorage("layout") private var layout: Layout = .mac
+    @AppStorage(languageKey) private var language = ""
 
     init() {
         // Needed when launched as a bare SwiftPM executable (no .app bundle).
@@ -25,36 +26,52 @@ struct MuffinApp: App {
         .windowResizability(.contentSize)
         .commands {
             CommandGroup(replacing: .help) {
-                Button("Licenses & Third-Party Notices") {
-                    // Shipped in Contents/Resources by scripts/bundle.sh
-                    if let url = Bundle.main.url(forResource: "THIRD_PARTY_NOTICES", withExtension: "md") {
-                        NSWorkspace.shared.open(url)
-                    } else if let url = URL(string: "https://github.com/pbatard/rufus") {
-                        NSWorkspace.shared.open(url)
-                    }
-                }
+                Button(L("IDC_ABOUT_LICENSE") + " / Third-Party Notices") { openNotices() }
             }
             CommandGroup(after: .toolbar) {
-                Picker("Layout", selection: $layout) {
-                    ForEach(Layout.allCases, id: \.self) { Text("\($0.rawValue) Layout").tag($0) }
+                Picker(L("MUFFIN_LAYOUT"), selection: $layout) {
+                    Text("Mac").tag(Layout.mac)
+                    Text("Rufus").tag(Layout.rufus)
                 }
             }
         }
         Settings {
             Form {
-                Picker("Layout", selection: $layout) {
-                    Text("Rufus (classic)").tag(Layout.rufus)
+                Picker(L("MUFFIN_LAYOUT"), selection: $layout) {
                     Text("Mac").tag(Layout.mac)
+                    Text("Rufus (classic)").tag(Layout.rufus)
                 }
                 .pickerStyle(.radioGroup)
+                Picker(L("MUFFIN_LANGUAGE"), selection: $language) {
+                    Text(L("MUFFIN_SYSTEM")).tag("")
+                    ForEach(supportedLanguages, id: \.code) { Text($0.name).tag($0.code) }
+                }
             }
             .padding(20)
-            .frame(width: 320)
+            .frame(width: 360)
+            .id(language)
         }
     }
 }
 
+func openNotices() {
+    // Shipped in Contents/Resources by scripts/bundle.sh
+    if let url = Bundle.main.url(forResource: "THIRD_PARTY_NOTICES", withExtension: "md") {
+        NSWorkspace.shared.open(url)
+    }
+}
+
 enum BootSelection: Hashable { case image, nonBootable }
+
+/// What the status bar says: a Rufus message (MSG_xxx) plus an optional argument;
+/// a nil argument means "show the percentage".
+struct Phase: Equatable {
+    var key: String
+    var arg: String? = nil
+    static let ready = Phase(key: "MSG_210")
+    static let cancelled = Phase(key: "MSG_211")
+    static let failed = Phase(key: "MSG_212")
+}
 
 /// Cancel flag readable from background work.
 final class CancelFlag: @unchecked Sendable { var value = false }
@@ -77,10 +94,11 @@ final class Model: ObservableObject {
     @Published var wue: UnattendOptions = .rufusDefault
     @Published var username = NSUserName()
     // Status
-    @Published var status = "READY"
+    @Published var phase: Phase = .ready
     @Published var progress = 0.0
     @Published var log: [String] = []
     @Published var busy = false
+    @Published var finishedDisk: String?      // drive just written: offer Eject
     @Published var started: Date?
     @Published var elapsed: TimeInterval = 0
     // Dialogs (shared by both layouts)
@@ -95,18 +113,46 @@ final class Model: ObservableObject {
     private var downloadTask: Task<Void, Never>?
     private let cancelFlag = CancelFlag()
     private var timer: Timer?
+    private var diskWatcher: Timer?
 
     var disk: Disk? { disks.first { $0.id == diskID } }
     var isWindows: Bool { boot == .image && info?.isWindows == true }
     var isDD: Bool { boot == .image && info != nil && !isWindows }
-    var targetSystem: String { scheme == .gpt ? "UEFI (non CSM)" : "BIOS (or UEFI-CSM)" }
+    var targetSystem: String { isDD ? L("MSG_033") : scheme == .gpt ? L("MSG_032") : L("MSG_031") }
     var canStart: Bool { !busy && disk != nil && (boot == .nonBootable || info != nil) }
-    var statusText: String { busy ? "\(status) \(Int(progress * 100))%" : status }
+    var isReady: Bool { phase == .ready }
+    /// Windows mode needs wimlib-imagex (Homebrew) for the split and boot.wim edits.
+    var hasWimlib: Bool {
+        ["/opt/homebrew/bin/wimlib-imagex", "/usr/local/bin/wimlib-imagex"].contains { FileManager.default.isExecutableFile(atPath: $0) }
+    }
     var elapsedText: String { Duration.seconds(Int(elapsed)).formatted(.time(pattern: .hourMinuteSecond(padHourToLength: 2))) }
 
+    var statusText: String {
+        let pct = "\(Int(progress * 100))%"
+        let text = L(phase.key, phase.arg ?? pct)
+        let hasPlaceholder = L(phase.key).contains("%@")
+        return busy && (phase.arg != nil || !hasPlaceholder) ? "\(text) \(pct)" : text
+    }
+
+    /// Image summary in the UI language.
+    var imageDescription: String? {
+        guard let info else { return nil }
+        let kind = info.isWindows ? "Windows" : L("MSG_036")
+        return L("MSG_274", kind) + " · " + ByteCountFormatter.string(fromByteCount: info.size, countStyle: .file)
+    }
+
     func refreshDisks() {
-        disks = (try? Disk.list(all: listUSBHardDrives)) ?? []
+        let list = (try? Disk.list(all: listUSBHardDrives)) ?? []
+        if list != disks { disks = list }
         if disk == nil { diskID = disks.first?.id }
+    }
+
+    /// Plugging a stick in shows up without pressing anything.
+    func watchDisks() {
+        refreshDisks()
+        diskWatcher = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in
+            Task { @MainActor in if !self.busy { self.refreshDisks() } }
+        }
     }
 
     func append(_ line: String) { log.append(line) }
@@ -114,18 +160,17 @@ final class Model: ObservableObject {
     func choose(_ url: URL) {
         boot = .image
         image = url
-        status = "Analyzing image..."
+        info = nil
+        finishedDisk = nil
         background({ try ImageInfo.inspect(url) }) { result in
             switch result {
             case .success(let info):
                 self.info = info
                 self.label = Writer.fatLabel(info.volumeLabel ?? "MUFFIN")
                 self.scheme = .gpt
-                self.status = "READY"
                 self.append("Image: \(info.summary)")
             case .failure(let error):
                 self.info = nil
-                self.status = "READY"
                 self.append("ERROR: \(error)")
             }
         }
@@ -139,11 +184,12 @@ final class Model: ObservableObject {
         }
     }
 
-    private func begin(_ what: String) {
+    private func begin(_ phase: Phase) {
         busy = true
         cancelFlag.value = false
+        finishedDisk = nil
         progress = 0
-        status = what
+        self.phase = phase
         started = Date()
         elapsed = 0
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
@@ -151,36 +197,51 @@ final class Model: ObservableObject {
         }
     }
 
-    private func finish(_ result: Result<Void, Error>) {
+    private func finish(_ result: Result<Void, Error>, wroteDisk: String? = nil) {
         busy = false
         writer = nil
         downloadTask = nil
         timer?.invalidate()
         switch result {
-        case .success: status = "READY"; progress = 1
+        case .success:
+            phase = .ready
+            progress = 1
+            finishedDisk = wroteDisk
         case .failure(let error):
-            status = cancelFlag.value ? "Cancelled" : "Failed"
+            phase = cancelFlag.value ? .cancelled : .failed
             append("ERROR: \(error)")
         }
         refreshDisks()
     }
 
-    /// Log lines also drive the status text while busy, like Rufus' "Copying ISO files..." etc.
+    /// Writer log lines (English) mapped to Rufus' localized status messages.
+    static func phase(for line: String) -> Phase? {
+        func has(_ s: String) -> Bool { line.contains(s) }
+        if line.hasPrefix("Formatting") { return Phase(key: "MSG_222", arg: has("NTFS") ? "NTFS" : has("ExFAT") ? "exFAT" : "FAT32") }
+        if line.hasPrefix("Partitioning") { return Phase(key: "MSG_238", arg: has("(MBR)") ? "MBR" : "GPT") }
+        if line.hasPrefix("Copying") { return Phase(key: "MSG_231") }
+        if line.hasPrefix("Splitting") { return Phase(key: "MUFFIN_SPLIT") }
+        if line.hasPrefix("Writing BIOS boot code") { return Phase(key: "MSG_228") }
+        if line.hasPrefix("Writing UEFI:NTFS") { return Phase(key: "MUFFIN_UEFI_NTFS") }
+        if line.hasPrefix("Writing") { return Phase(key: "MSG_261") }
+        if line.hasPrefix("Requesting administrator") { return Phase(key: "MUFFIN_ADMIN") }
+        if line.hasPrefix("Saving") { return Phase(key: "MSG_304") }
+        if ["Preparing Windows", "Created empty", "Added setup", "Adding Autounattend", "Added Autounattend", "Created sources"]
+            .contains(where: line.hasPrefix) { return Phase(key: "MSG_326") }
+        return nil
+    }
+
     private var logLine: (String) -> Void {
         { line in
             Task { @MainActor in
                 self.append(line)
-                if self.busy, !line.hasPrefix("Target:"), !line.hasPrefix("WARNING") {
-                    let short = line.components(separatedBy: " (").first ?? line
-                    self.status = String(short.trimmingCharacters(in: CharacterSet(charactersIn: ". ")).prefix(40))
-                }
+                if self.busy, let p = Model.phase(for: line) { self.phase = p }
             }
         }
     }
     private var setProgress: @Sendable (Double) -> Void { { p in Task { @MainActor in self.progress = p } } }
 
-    /// START: Windows images get the Windows User Experience dialog first (Rufus flow),
-    /// unless the layout already shows those options inline.
+    /// START: the Rufus layout asks for Windows options in a dialog first; the Mac layout shows them inline.
     func requestStart(askWindowsOptions: Bool) {
         if isWindows && askWindowsOptions { showWUE = true } else { confirmErase = true }
     }
@@ -190,8 +251,10 @@ final class Model: ObservableObject {
         let target = disk.id
         if boot == .nonBootable {
             let (fs, label, scheme, log) = (fileSystem, self.label, self.scheme, logLine)
-            begin("Formatting...")
-            background({ try Writer.format(target, fileSystem: fs, label: label, scheme: scheme, log: log) }, done: finish)
+            begin(Phase(key: "MSG_222", arg: fs == .fat32 ? "FAT32" : "exFAT"))
+            background({ try Writer.format(target, fileSystem: fs, label: label, scheme: scheme, log: log) }) {
+                self.finish($0, wroteDisk: target)
+            }
             return
         }
         guard let image else { return }
@@ -206,14 +269,14 @@ final class Model: ObservableObject {
         }
         let writer = Writer(image: image, target: target, options: options, log: logLine, progress: setProgress)
         self.writer = writer
-        begin(isWindows ? "Copying ISO files..." : "Writing image (DD)...")
-        background({ try writer.run() }, done: finish)
+        begin(Phase(key: isWindows ? "MSG_231" : "MSG_261"))
+        background({ try writer.run() }) { self.finish($0, wroteDisk: target) }
     }
 
     func download(_ link: WindowsDownload.Link, to url: URL) {
         let progress = setProgress
-        begin("Downloading ISO")
-        append("Downloading \(link.url.lastPathComponent.components(separatedBy: "?").first ?? "") to \(url.path)")
+        begin(Phase(key: "MSG_241"))
+        append("Downloading \(link.fileName) to \(url.path)")
         downloadTask = Task {
             do {
                 let iso = try await WindowsDownload.download(link, to: url, progress: progress)
@@ -230,19 +293,27 @@ final class Model: ObservableObject {
         guard let disk else { return }
         let target = disk.id
         let (log, progress, flag) = (logLine, setProgress, cancelFlag)
-        begin("Saving drive image...")
+        begin(Phase(key: "MSG_304"))
         background({
             try Writer.saveImage(target, to: url, cancelled: { flag.value }, log: log, progress: progress)
-        }, done: finish)
+        }) { self.finish($0) }
     }
 
     func computeHashes() {
         guard let image else { return }
         let progress = setProgress
-        begin("Computing image checksums...")
+        begin(Phase(key: "MSG_271"))
         background({ try imageHashes(image, progress: progress) }) { result in
             if case .success(let h) = result { self.hashes = h }
             self.finish(result.map { _ in () })
+        }
+    }
+
+    func eject() {
+        guard let id = finishedDisk else { return }
+        background({ _ = try? Process.run(URL(fileURLWithPath: "/usr/sbin/diskutil"), arguments: ["eject", id]).waitUntilExit() }) { _ in
+            self.finishedDisk = nil
+            self.refreshDisks()
         }
     }
 
@@ -274,35 +345,49 @@ final class Model: ObservableObject {
             try? log.joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
         }
     }
+
+    /// Drag and drop an image onto the window.
+    func handleDrop(_ providers: [NSItemProvider]) -> Bool {
+        guard !busy, let provider = providers.first else { return false }
+        _ = provider.loadObject(ofClass: URL.self) { url, _ in
+            if let url { Task { @MainActor in self.choose(url) } }
+        }
+        return true
+    }
 }
 
 /// Picks the layout and hosts the dialogs both layouts share.
 struct ContentView: View {
     @StateObject private var m = Model()
-    @AppStorage("layout") private var layout: Layout = .rufus
+    @AppStorage("layout") private var layout: Layout = .mac
+    @AppStorage(languageKey) private var language = ""
 
     var body: some View {
         Group {
             switch layout {
-            case .rufus: RufusLayout(m: m)
             case .mac: MacLayout(m: m)
+            case .rufus: RufusLayout(m: m)
             }
         }
-        .onAppear { m.refreshDisks() }
+        .id(language)    // re-render every string when the language changes
+        .environment(\.layoutDirection, layoutDirection(for: language))
+        .onAppear { m.watchDisks() }
+        .onDrop(of: [.fileURL], isTargeted: nil) { m.handleDrop($0) }
         .sheet(isPresented: $m.showWUE) { WUESheet(m: m) }
         .sheet(isPresented: $m.showLog) { LogSheet(m: m) }
         .sheet(isPresented: $m.showDownload) { DownloadSheet(m: m) }
         .sheet(isPresented: Binding(get: { m.hashes != nil }, set: { if !$0 { m.hashes = nil } })) { HashSheet(m: m) }
         .alert("MUFFIN", isPresented: $m.confirmErase) {
-            Button("OK", role: .destructive) { m.start() }
-            Button("Cancel", role: .cancel) {}
+            Button(L("IDOK"), role: .destructive) { m.start() }
+            Button(L("MSG_007"), role: .cancel) {}
         } message: {
-            Text("WARNING: ALL DATA ON DEVICE '\(m.disk?.label ?? "")' WILL BE DESTROYED.\nTo continue with this operation, click OK. To quit click CANCEL.")
+            Text(L("MSG_003", m.disk?.label ?? ""))
         }
-        .alert("MUFFIN 0.2.0", isPresented: $m.showAbout) {
-            Button("OK") {}
+        .alert(L("IDD_ABOUTBOX"), isPresented: $m.showAbout) {
+            Button(L("IDC_ABOUT_LICENSE")) { openNotices() }
+            Button(L("IDOK"), role: .cancel) {}
         } message: {
-            Text("Mac USB Flash & Format INstaller\n\nInspired by and reusing code from Rufus, Fido and UEFI:NTFS by Pete Batard (GPLv3), ms-sys by Henrik Carlqvist (GPLv2+) and ntfs-3g by Tuxera (LGPLv2+/GPLv2+). Uses wimlib by Eric Biggers.\n\nLicensed under the GNU GPL v3. See Help › Licenses & Third-Party Notices.")
+            Text("MUFFIN 0.3.0 · Mac USB Flash & Format INstaller\n\nBased on Rufus, Fido and UEFI:NTFS by Pete Batard (GPLv3), ms-sys by Henrik Carlqvist (GPLv2+) and ntfs-3g by Tuxera (LGPLv2+/GPLv2+). Uses wimlib by Eric Biggers. Translations from the Rufus project.\n\nGNU GPL v3")
         }
     }
 }
@@ -315,13 +400,20 @@ func wueToggle(_ m: Model, _ title: String, _ flag: UnattendOptions) -> some Vie
         set: { if $0 { m.wue.insert(flag) } else { m.wue.remove(flag) } }))
 }
 
-let wueOptions: [(String, UnattendOptions)] = [
-    ("Remove requirement for 4GB+ RAM, Secure Boot and TPM 2.0", .bypassSecureBootTPMRAM),
-    ("Remove requirement for an online Microsoft account", .noOnlineAccount),
-    ("Disable data collection (Skip privacy questions)", .noDataCollection),
-    ("Prevent Windows To Go from accessing internal disks", .offlineInternalDrives),
-    ("Disable BitLocker automatic device encryption", .disableBitLocker),
-    ("Remove unwanted apps and enable QoL improvements", .qolEnhancements),
+/// Windows options in Rufus' order, with Rufus' (translated) wording. Local account is handled separately.
+let wueOptions: [(key: String, flag: UnattendOptions)] = [
+    ("MSG_329", .bypassSecureBootTPMRAM),
+    ("MSG_330", .noOnlineAccount),
+    ("MSG_331", .noDataCollection),
+    ("MSG_332", .offlineInternalDrives),
+    ("MSG_335", .disableBitLocker),
+    ("MSG_324", .qolEnhancements),
+]
+
+/// Rufus' expert-only Windows options.
+let wueExpertOptions: [(key: String, flag: UnattendOptions)] = [
+    ("MSG_346", .forceSMode),          // incompatible with the online account bypass (Rufus says so in the label)
+    ("MSG_323", .applySkuSiPolicy),
 ]
 
 /// Rufus-style status bar: the status text sits inside the bar, the fill shows progress.
@@ -343,7 +435,7 @@ struct StatusBar: View {
         .frame(height: 24)
         .animation(.linear(duration: 0.2), value: fraction)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Status")
+        .accessibilityLabel(L("IDS_STATUS_TXT"))
         .accessibilityValue(text)
     }
 }

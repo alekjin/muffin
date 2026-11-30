@@ -37,6 +37,8 @@ Windows options (Rufus "Windows User Experience"):
   --offline-drives        Prevent Windows To Go from accessing internal disks (SanPolicy)
   --disable-bitlocker     Disable automatic BitLocker device encryption
   --qol                   QoL tweaks (no OneDrive/Outlook/Teams/Copilot, classic menu...)
+  --s-mode                Restrict Windows to S-Mode (not with --no-online-account)
+  --skusipolicy           Apply SkuSiPolicy.p7b on installation (KB5042562)
   --silent                Fully automated install (WIPES the first internal disk!)
   --edition N             install.wim index for --silent (default 1)
 """
@@ -68,6 +70,8 @@ func parseUnattend() -> Unattend? {
     if flag("--offline-drives") { o.insert(.offlineInternalDrives) }
     if flag("--disable-bitlocker") { o.insert(.disableBitLocker) }
     if flag("--qol") { o.insert(.qolEnhancements) }
+    if flag("--s-mode") { o.insert(.forceSMode) }
+    if flag("--skusipolicy") { o.insert(.applySkuSiPolicy) }
     if flag("--silent") { o.formUnion([.silentInstall, .noDataCollection]) }
     let user = value("--user")
     if let user {

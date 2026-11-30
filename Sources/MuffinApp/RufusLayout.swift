@@ -10,30 +10,30 @@ struct RufusLayout: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            header("Drive Properties")
-            field("Device") {
+            header(L("IDS_DRIVE_PROPERTIES_TXT"))
+            field(L("IDS_DEVICE_TXT")) {
                 HStack(spacing: 6) {
                     Picker("", selection: $m.diskID) {
                         if m.disks.isEmpty { Text("").tag(String?.none) }
                         ForEach(m.disks) { Text($0.label).tag(Optional($0.id)) }
                     }.labelsHidden()
-                    iconButton("square.and.arrow.down", "Save the drive to an image") { m.pickSaveDrive() }
+                    iconButton("square.and.arrow.down", L("MSG_304")) { m.pickSaveDrive() }
                         .disabled(m.busy || m.disk == nil)
                 }
             }
-            field("Boot selection") {
+            field(L("IDS_BOOT_SELECTION_TXT")) {
                 HStack(spacing: 6) {
                     Picker("", selection: $m.boot) {
-                        Text(m.image.map { $0.lastPathComponent } ?? "Disk or ISO image (Please select)").tag(BootSelection.image)
-                        Text("Non bootable").tag(BootSelection.nonBootable)
+                        Text(m.image.map { $0.lastPathComponent } ?? L("MSG_281", L("MSG_280"))).tag(BootSelection.image)
+                        Text(L("MSG_279")).tag(BootSelection.nonBootable)
                     }.labelsHidden()
-                    iconButton("number", "Compute image checksums") { m.computeHashes() }
+                    iconButton("number", L("MSG_272")) { m.computeHashes() }
                         .disabled(m.busy || m.image == nil || m.boot != .image)
                     // Rufus' SELECT button with its DOWNLOAD drop-down
                     Menu {
-                        Button("DOWNLOAD") { m.showDownload = true }
+                        Button(L("MSG_040").uppercased()) { m.showDownload = true }
                     } label: {
-                        Text("SELECT")
+                        Text(L("IDC_SELECT").uppercased())
                     } primaryAction: {
                         m.pickImage()
                     }
@@ -41,80 +41,85 @@ struct RufusLayout: View {
                     .disabled(m.busy)
                 }
             }
+            if m.isWindows && !m.hasWimlib {
+                Label(L("MUFFIN_WIMLIB"), systemImage: "exclamationmark.triangle.fill")
+                    .font(.callout).foregroundStyle(.orange).textSelection(.enabled)
+            }
             if m.isWindows {
-                field("Image option") {
+                field(L("IDS_IMAGE_OPTION_TXT")) {
                     Picker("", selection: .constant(0)) {
-                        Text("Standard Windows installation").tag(0)
-                        Text("Windows To Go (not available on macOS)").tag(1)
+                        Text(L("MSG_117")).tag(0)
+                        Text(L("MSG_118") + " (macOS: —)").tag(1)
                     }.labelsHidden()
                 }
             }
             HStack(alignment: .top, spacing: 12) {
-                field("Partition scheme") {
+                field(L("IDS_PARTITION_TYPE_TXT")) {
                     Picker("", selection: $m.scheme) {
                         Text("GPT").tag(WriteOptions.Scheme.gpt)
                         Text("MBR").tag(WriteOptions.Scheme.mbr)
                     }.labelsHidden().disabled(m.isDD)
                 }
-                field("Target system") {
+                field(L("IDS_TARGET_SYSTEM_TXT")) {
                     Picker("", selection: .constant(0)) {
-                        Text(m.isDD ? "BIOS or UEFI" : m.targetSystem).tag(0)
+                        Text(m.targetSystem).tag(0)
                     }.labelsHidden().disabled(true)
                 }
             }
-            DisclosureGroup("Show advanced drive properties", isExpanded: $showAdvancedDrive) {
+            DisclosureGroup(L(showAdvancedDrive ? "MSG_122" : "MSG_121", L("MSG_119")), isExpanded: $showAdvancedDrive) {
                 VStack(alignment: .leading) {
-                    Toggle("List USB Hard Drives", isOn: $m.listUSBHardDrives)
+                    Toggle(L("IDC_LIST_USB_HDD"), isOn: $m.listUSBHardDrives)
                         .onChange(of: m.listUSBHardDrives) { _ in m.refreshDisks() }
                 }.padding(.top, 4)
             }.font(.callout)
 
-            header("Format Options")
-            field("Volume label") {
+            header(L("IDS_FORMAT_OPTIONS_TXT"))
+            field(L("IDS_LABEL_TXT")) {
                 TextField("", text: $m.label).disabled(m.isDD)
                     .onChange(of: m.windowsFS) { _ in m.label = m.windowsFS == .ntfs ? (m.info?.volumeLabel ?? m.label) : Writer.fatLabel(m.label) }
             }
             HStack(alignment: .top, spacing: 12) {
-                field("File system") {
+                field(L("IDS_FILE_SYSTEM_TXT")) {
                     if m.isWindows {
                         Picker("", selection: $m.windowsFS) {
-                            Text("FAT32 (Default)").tag(WindowsFileSystem.fat32)
+                            Text(L("MSG_030", "FAT32")).tag(WindowsFileSystem.fat32)
                             Text("NTFS").tag(WindowsFileSystem.ntfs)
                         }.labelsHidden()
                     } else {
                         Picker("", selection: $m.fileSystem) {
-                            Text("FAT32 (Default)").tag(Writer.FileSystem.fat32)
+                            Text(L("MSG_030", "FAT32")).tag(Writer.FileSystem.fat32)
                             if m.boot == .nonBootable { Text("exFAT").tag(Writer.FileSystem.exfat) }
                         }.labelsHidden().disabled(m.boot != .nonBootable)
                     }
                 }
-                field("Cluster size") {
-                    Picker("", selection: .constant(0)) { Text("Default").tag(0) }.labelsHidden().disabled(true)
+                field(L("IDS_CLUSTER_SIZE_TXT")) {
+                    Picker("", selection: .constant(0)) { Text(L("MSG_030", "Auto")).tag(0) }.labelsHidden().disabled(true)
                 }
             }
-            DisclosureGroup("Show advanced format options", isExpanded: $showAdvancedFormat) {
+            DisclosureGroup(L(showAdvancedFormat ? "MSG_122" : "MSG_121", L("MSG_120")), isExpanded: $showAdvancedFormat) {
                 VStack(alignment: .leading) {
-                    Toggle("Quick format", isOn: .constant(true)).disabled(true)
-                    Toggle("Check device for bad blocks (not available on macOS)", isOn: .constant(false)).disabled(true)
+                    Toggle(L("IDC_QUICK_FORMAT"), isOn: .constant(true)).disabled(true)
+                    Toggle(L("IDC_BAD_BLOCKS") + " (macOS: —)", isOn: .constant(false)).disabled(true)
                 }.padding(.top, 4)
             }.font(.callout)
 
-            header("Status")
-            StatusBar(text: m.statusText, fraction: m.busy ? m.progress : (m.status == "READY" ? 1 : 0))
+            header(L("IDS_STATUS_TXT"))
+            StatusBar(text: m.statusText, fraction: m.busy ? m.progress : (m.isReady ? 1 : 0))
 
             HStack(spacing: 6) {
-                iconButton("info.circle", "About") { m.showAbout = true }
-                iconButton("doc.text", "Log") { m.showLog = true }
+                iconButton("info.circle", L("MSG_302")) { m.showAbout = true }
+                iconButton("doc.text", L("MSG_303")) { m.showLog = true }
+                LanguageMenu()
                 Spacer()
-                Button("START") { m.requestStart(askWindowsOptions: true) }
+                Button(L("IDC_START").uppercased()) { m.requestStart(askWindowsOptions: true) }
                     .keyboardShortcut(.defaultAction)
                     .disabled(!m.canStart)
-                Button(m.busy ? "CANCEL" : "CLOSE") {
+                Button((m.busy ? L("MSG_007") : L("MSG_006")).uppercased()) {
                     if m.busy { m.cancel() } else { NSApplication.shared.terminate(nil) }
                 }
             }
             HStack {
-                Text("\(m.disks.count) device\(m.disks.count == 1 ? "" : "s") found")
+                Text(devicesFound(m.disks.count))
                 Spacer()
                 Text(m.elapsedText)
             }
@@ -150,18 +155,23 @@ struct WUESheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Windows User Experience").font(.headline)
-            Text("Customize Windows installation?").foregroundStyle(.secondary)
-            ForEach(wueOptions.prefix(2), id: \.0) { wueToggle(m, $0.0, $0.1) }
+            Text(L("MSG_327")).font(.headline)
+            Text(L("MSG_328")).foregroundStyle(.secondary)
+            ForEach(wueOptions.prefix(2), id: \.key) { wueToggle(m, L($0.key), $0.flag) }
             HStack {
-                wueToggle(m, "Create a local account with username:", .setUser)
+                wueToggle(m, L("MSG_333"), .setUser)
                 TextField("", text: $m.username).frame(width: 110).disabled(!m.wue.contains(.setUser))
             }
-            ForEach(wueOptions.dropFirst(2), id: \.0) { wueToggle(m, $0.0, $0.1) }
+            ForEach(wueOptions.dropFirst(2), id: \.key) { wueToggle(m, L($0.key), $0.flag) }
+            DisclosureGroup(L("MSG_347")) {
+                VStack(alignment: .leading) {
+                    ForEach(wueExpertOptions, id: \.key) { wueToggle(m, L($0.key), $0.flag) }
+                }
+            }
             HStack {
                 Spacer()
-                Button("Cancel", role: .cancel) { m.showWUE = false }
-                Button("OK") { m.showWUE = false; m.confirmErase = true }.keyboardShortcut(.defaultAction)
+                Button(L("MSG_007"), role: .cancel) { m.showWUE = false }
+                Button(L("IDOK")) { m.showWUE = false; m.confirmErase = true }.keyboardShortcut(.defaultAction)
             }
         }
         .padding(18).frame(width: 460)
@@ -173,17 +183,17 @@ struct LogSheet: View {
 
     var body: some View {
         VStack(alignment: .leading) {
-            Text("Log").font(.headline)
+            Text(L("IDD_LOG")).font(.headline)
             ScrollView {
                 Text(m.log.joined(separator: "\n")).font(.system(.caption, design: .monospaced))
                     .frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
             }
             .frame(height: 300).background(Color(nsColor: .textBackgroundColor))
             HStack {
-                Button("Clear") { m.log.removeAll() }
-                Button("Save") { m.saveLog() }
+                Button(L("IDC_LOG_CLEAR")) { m.log.removeAll() }
+                Button(L("IDC_LOG_SAVE")) { m.saveLog() }
                 Spacer()
-                Button("Close") { m.showLog = false }.keyboardShortcut(.defaultAction)
+                Button(L("MSG_006")) { m.showLog = false }.keyboardShortcut(.defaultAction)
             }
         }
         .padding(14).frame(width: 600)
@@ -195,14 +205,14 @@ struct HashSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Checksums").font(.headline)
+            Text(L("MSG_314")).font(.headline)
             ForEach(m.hashes ?? [], id: \.0) { name, value in
                 HStack(alignment: .top) {
                     Text(name).frame(width: 60, alignment: .leading)
                     Text(value).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
                 }
             }
-            HStack { Spacer(); Button("OK") { m.hashes = nil }.keyboardShortcut(.defaultAction) }
+            HStack { Spacer(); Button(L("IDOK")) { m.hashes = nil }.keyboardShortcut(.defaultAction) }
         }
         .padding(18).frame(width: 640)
     }
