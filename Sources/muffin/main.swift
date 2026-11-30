@@ -9,6 +9,7 @@ Usage:
   muffin inspect <image>                   Show what MUFFIN detects in an image
   muffin write <image> <diskN> [options]   Make a bootable drive (ERASES diskN)
   muffin unattend [windows options]        Print the generated unattend.xml
+  muffin download [download options]       Download an official Windows ISO from Microsoft
 
 Write options:
   --dd                    Raw copy (default for non-Windows images)
@@ -16,6 +17,15 @@ Write options:
   --scheme gpt|mbr        Partition scheme for Windows mode (default gpt; mbr adds BIOS boot)
   --label NAME            Volume label
   --yes                   Don't ask for confirmation
+
+Download options (like Rufus' DOWNLOAD button / Fido):
+  --release N             1 = Windows 11 26H2 (default), 2 = Windows 10 22H2
+  --edition N             Edition number from --list (default 1)
+  --lang NAME             Language, e.g. "Korean" (default: this Mac's language)
+  --arch x64|arm64        Architecture (default: x64)
+  --out DIR               Where to save the ISO (default: ~/Downloads)
+  --list                  List releases, editions and languages, then exit
+  --print-url             Print the download links (valid 24h) instead of downloading
 
 Windows options (Rufus "Windows User Experience"):
   --bypass-tpm            Remove requirement for Secure Boot, TPM 2.0 and 4GB+ RAM
@@ -75,6 +85,18 @@ func confirm(_ disk: Disk) {
     guard readLine()?.trimmingCharacters(in: .whitespaces) == disk.id else { fail("aborted") }
 }
 
+/// Run async work from this synchronous CLI.
+func runAsync(_ body: @escaping @Sendable () async throws -> Void) throws {
+    nonisolated(unsafe) var failure: Error?
+    let done = DispatchSemaphore(value: 0)
+    Task {
+        do { try await body() } catch { failure = error }
+        done.signal()
+    }
+    done.wait()
+    if let failure { throw failure }
+}
+
 guard let command = args.first else { print(usage); exit(0) }
 args.removeFirst()
 
@@ -122,6 +144,45 @@ do {
             if pct != last { last = pct; print("\r\(pct)%", terminator: pct == 100 ? "\n" : ""); fflush(stdout) }
         })
         try writer.run()
+
+    case "download":
+        let list = flag("--list"), printURL = flag("--print-url")
+        let releaseIndex = (value("--release").flatMap(Int.init) ?? 1) - 1
+        let editionIndex = (value("--edition").flatMap(Int.init) ?? 1) - 1
+        let lang = value("--lang"), arch = (value("--arch") ?? "x64").lowercased()
+        let out = URL(fileURLWithPath: value("--out") ?? (NSHomeDirectory() + "/Downloads"))
+        let releases = WindowsDownload.releases
+        guard releases.indices.contains(releaseIndex) else { fail("--release must be 1...\(releases.count)") }
+        let release = releases[releaseIndex]
+        guard release.editions.indices.contains(editionIndex) else { fail("--edition must be 1...\(release.editions.count)") }
+        let edition = release.editions[editionIndex]
+        try runAsync {
+            if list {
+                for (i, r) in releases.enumerated() {
+                    print("\(i + 1). \(r.name)")
+                    for (j, e) in r.editions.enumerated() { print("   \(j + 1). \(e.name)") }
+                }
+            }
+            print("Fetching languages for \(edition.name)...")
+            let languages = try await WindowsDownload.languages(edition)
+            if list { print("Languages: " + languages.map(\.name).joined(separator: ", ")); return }
+            let language: WindowsDownload.Language?
+            if let lang { language = languages.first { $0.name.caseInsensitiveCompare(lang) == .orderedSame } ?? languages.first { $0.name.localizedCaseInsensitiveContains(lang) } }
+            else { language = WindowsDownload.preferredLanguage(languages) }
+            guard let language else { fail("language '\(lang ?? "")' not offered; see --list") }
+            let links = try await WindowsDownload.links(language, release: release)
+            if printURL { for l in links { print("\(l.arch): \(l.url.absoluteString)") }; return }
+            guard let link = links.first(where: { $0.arch.lowercased() == arch }) else {
+                fail("no \(arch) ISO; available: \(links.map(\.arch).joined(separator: ", "))")
+            }
+            print("Downloading \(link.fileName) (\(language.name), \(link.arch)) to \(out.path)...")
+            nonisolated(unsafe) var last = -1
+            let iso = try await WindowsDownload.download(link, to: out.appendingPathComponent(link.fileName)) { p in
+                let pct = Int(p * 100)
+                if pct != last { last = pct; print("\r\(pct)%", terminator: ""); fflush(stdout) }
+            }
+            print("\nSaved \(iso.path)")
+        }
 
     default:
         print(usage)

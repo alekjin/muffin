@@ -90,3 +90,28 @@ final class HelperTests: XCTestCase {
         XCTAssertThrowsError(try Disk.validateTarget("disk0", allowVirtual: true)) // internal boot disk
     }
 }
+
+final class DownloadTests: XCTestCase {
+    func testMicrosoftErrorsAreReported() {
+        XCTAssertNoThrow(try WindowsDownload.checkErrors(["Skus": []]))
+        XCTAssertThrowsError(try WindowsDownload.checkErrors(["Errors": [["Type": 9, "Value": "x"]]])) {
+            XCTAssertTrue("\($0)".contains("715-123130"))
+        }
+        XCTAssertThrowsError(try WindowsDownload.checkErrors(["Errors": [["Type": 1, "Value": "Sentinel marked this request as rejected."]]])) {
+            XCTAssertTrue("\($0)".contains("715-123130"))
+        }
+    }
+
+    func testPreferredLanguageFallsBackToAnOfferedOne() {
+        let langs = ["English (United States)", "Korean", "Japanese"].map { WindowsDownload.Language(name: $0, skus: []) }
+        let preferred = WindowsDownload.preferredLanguage(langs)
+        XCTAssertTrue(preferred == nil || langs.contains(preferred!))
+    }
+
+    func testEveryReleaseHasEditions() {
+        for r in WindowsDownload.releases {
+            XCTAssertFalse(r.editions.isEmpty)
+            XCTAssertTrue(r.editions.allSatisfy { !$0.ids.isEmpty })
+        }
+    }
+}
