@@ -2,8 +2,10 @@
 
 **M**ac **U**SB **F**lash & **F**ormat **IN**staller: a bootable USB maker for macOS, inspired by [Rufus](https://github.com/pbatard/rufus).
 
-- **Windows ISO to bootable USB** (FAT32, GPT/UEFI or MBR/BIOS+UEFI). An `install.wim` of 4 GB or more is split
-  into `.swm` parts automatically, so no NTFS driver is needed.
+- **Windows ISO to bootable USB**, GPT (UEFI) or MBR (BIOS + UEFI), on
+  - **FAT32**: an `install.wim` of 4 GB or more is split into `.swm` parts automatically, or
+  - **NTFS**: no split, plus a small UEFI:NTFS partition, like Rufus. Built in with ntfs-3g, no macFUSE or kernel
+    extension needed.
 - **Windows 11 setup tweaks** from Rufus: bypass TPM / Secure Boot / RAM checks, skip the online Microsoft account,
   create a local account, skip privacy questions, disable BitLocker, remove OneDrive/Outlook/Teams/Copilot, and more.
 - **Linux and other images** (Ubuntu, Fedora, Raspberry Pi `.img`, ...) in raw DD mode.
@@ -33,6 +35,7 @@ muffin list                          # removable drives (--all adds external HDD
 muffin inspect Win11.iso             # what MUFFIN detects
 muffin write Win11.iso disk4 --bypass-tpm --no-online-account --user alek
 muffin write Win11.iso disk4 --scheme mbr          # also boots on legacy BIOS
+muffin write Win11.iso disk4 --fs ntfs             # NTFS + UEFI:NTFS instead of FAT32 + split
 muffin write ubuntu.iso disk4                      # DD mode (auto for non-Windows images)
 muffin unattend --bypass-tpm --qol                 # print the generated unattend.xml
 muffin download --list                             # releases, editions, languages
@@ -47,10 +50,11 @@ macOS prompt (`/usr/libexec/authopen`), so you don't need `sudo`.
 
 | Step | Windows mode | DD mode |
 |---|---|---|
-| Partition + format | `diskutil eraseDisk FAT32 … GPT\|MBR` | none |
-| Copy | files from the mounted ISO; `install.wim` ≥ 4 GB → `wimlib-imagex split` | sector copy to `/dev/rdiskN` |
+| Partition + format | FAT32: `diskutil eraseDisk`. NTFS: `diskutil partitionDisk` + mkntfs (ntfs-3g) | none |
+| Copy | FAT32: files from the mounted ISO, `install.wim` ≥ 4 GB → `wimlib-imagex split`. NTFS: libntfs-3g writes the files straight to the raw disk | sector copy to `/dev/rdiskN` |
 | Windows tweaks | `Autounattend.xml` injected into `boot.wim` (index 2), or `$OEM$\$$\Panther\unattend.xml`; empty `appraiserres.dll`; `setup.exe` wrapper for 24H2+ | n/a |
-| BIOS boot (MBR) | Windows 7 MBR + FAT32 bootmgr boot record (ms-sys) | n/a |
+| UEFI boot | FAT32: firmware reads it directly. NTFS: Rufus' UEFI:NTFS partition loads an NTFS driver | n/a |
+| BIOS boot (MBR) | Windows 7 MBR + FAT32 or NTFS boot record (ms-sys) | n/a |
 
 ## Tests
 
@@ -68,6 +72,7 @@ On an Apple Silicon Mac (macOS 27) with SanDisk USB 3.2 sticks:
 | Ubuntu 26.04.1 desktop (6.5 GB) | DD | USB read-back SHA-256 identical to ISO; GRUB menu in QEMU on UEFI and BIOS |
 | Windows 11 26H2 x64 (9 GB, 8.2 GB install.wim) | GPT, via the app | 977/977 ISO files present; split .swm verified by wimlib; Setup boots in QEMU UEFI, lists all 11 editions and reaches "Select location" on a VM without TPM or Secure Boot |
 | same | MBR, via the CLI | Setup boots in QEMU with legacy BIOS (SeaBIOS) through the ms-sys MBR/PBR |
+| same | NTFS + MBR | Unsplit 8.2 GB install.wim verified on the stick; Setup boots in QEMU via UEFI:NTFS (UEFI) and via the ms-sys NTFS boot record (BIOS) |
 
 Not yet tried on physical PCs.
 
@@ -86,10 +91,11 @@ MUFFIN is a re-implementation for macOS. These parts are taken from
 | `Sources/MuffinCore/Resources/setup_*.exe` | `res/setup/` (Windows 11 24H2 setup wrapper), unchanged |
 | Windows image detection | markers from `check_iso_props()` in `src/iso.c` |
 | `Sources/MuffinCore/ISODownload.swift` | port of [Fido](https://github.com/pbatard/Fido) (GPLv3), Microsoft's download API flow |
+| `Sources/MuffinCore/Resources/uefi-ntfs.img` | `res/uefi/` ([UEFI:NTFS](https://github.com/pbatard/uefi-ntfs)), unchanged |
+| `Sources/CNTFS/` | [ntfs-3g](https://github.com/tuxera/ntfs-3g) libntfs-3g + mkntfs, lightly patched (see `README.MUFFIN`) |
 
-Not ported (need a Windows host or NTFS): copying the host's locale/timezone, editing the offline registry
-hive, swapping in 2023-signed bootloaders, Windows To Go, NTFS + UEFI:NTFS, persistent Linux partitions,
-bad block checks.
+Not ported (need a Windows host): copying the host's locale/timezone, editing the offline registry
+hive, swapping in 2023-signed bootloaders, Windows To Go, persistent Linux partitions, bad block checks.
 
 ## Credits
 
@@ -98,4 +104,7 @@ MUFFIN is an independent project and is not affiliated with or endorsed by the R
 
 ## License
 
-[GNU General Public License v3.0](LICENSE)
+MUFFIN is licensed under the [GNU General Public License v3.0](LICENSE). It includes code and binaries from
+Rufus, Fido, UEFI:NTFS, ms-sys and ntfs-3g under GPL/LGPL licenses; see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [LICENSES/](LICENSES). The source of every bundled binary
+is in [third_party/](third_party) or linked from the notices.
