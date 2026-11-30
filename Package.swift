@@ -11,7 +11,13 @@ let package = Package(
     targets: [
         // ms-sys boot record writers (vendored from Rufus, GPLv2+) + authopen helper
         .target(name: "CMuffin", cSettings: [.headerSearchPath("."), .unsafeFlags(["-w"])]),
-        .target(name: "MuffinCore", dependencies: ["CMuffin"], resources: [.copy("Resources")]),
+        // ntfs-3g (libntfs-3g LGPLv2+, mkntfs GPLv2+), vendored; see Sources/CNTFS/README.MUFFIN
+        .target(name: "CNTFS", exclude: ["COPYING", "COPYING.LIB", "README.MUFFIN"],
+                cSettings: [.define("HAVE_CONFIG_H"), .headerSearchPath("."), .headerSearchPath("ntfs-3g"),
+                            .headerSearchPath("progs"),
+                            // SwiftPM defines DEBUG in debug builds, which turns on ntfs-3g trace logging
+                            .unsafeFlags(["-w", "-UDEBUG"])]),
+        .target(name: "MuffinCore", dependencies: ["CMuffin", "CNTFS"], resources: [.copy("Resources")]),
         .executableTarget(name: "muffin", dependencies: ["MuffinCore"]),
         .executableTarget(name: "MuffinApp", dependencies: ["MuffinCore"]),
         .testTarget(name: "MuffinCoreTests", dependencies: ["MuffinCore", "CMuffin"]),

@@ -15,6 +15,8 @@ Write options:
   --dd                    Raw copy (default for non-Windows images)
   --windows               Format + copy files (default for Windows ISOs)
   --scheme gpt|mbr        Partition scheme for Windows mode (default gpt; mbr adds BIOS boot)
+  --fs fat32|ntfs         File system for Windows mode (default fat32: splits install.wim;
+                          ntfs: no split, adds a UEFI:NTFS partition like Rufus)
   --label NAME            Volume label
   --yes                   Don't ask for confirmation
 
@@ -120,6 +122,7 @@ do {
     case "write":
         let dd = flag("--dd"), windows = flag("--windows"), yes = flag("--yes"), virtual = flag("--allow-virtual")
         let scheme = value("--scheme")
+        let fs = value("--fs")
         let label = value("--label")
         let unattend = parseUnattend()
         guard args.count == 2 else { fail("usage: muffin write <image> <diskN> [options]") }
@@ -132,6 +135,10 @@ do {
             options.scheme = s
         }
         options.label = label
+        if let fs {
+            guard let f = WindowsFileSystem(rawValue: fs.uppercased()) else { fail("--fs must be fat32 or ntfs") }
+            options.windowsFileSystem = f
+        }
         options.unattend = unattend
         options.allowVirtual = virtual
         if options.mode == .windows && !info.isWindows { fail("not a Windows image; use --dd") }

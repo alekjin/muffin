@@ -15,6 +15,10 @@ int mssys_write_bios_boot(int fd, uint32_t sector_size, uint64_t partition_offse
 /* Returns 1 if the disk carries what mssys_write_bios_boot() writes. */
 int mssys_check_bios_boot(int fd, uint32_t sector_size, uint64_t partition_offset);
 
+/* Same for an NTFS partition: Windows 7 MBR (type 0x07, active) + ms-sys NTFS boot record. */
+int mssys_write_ntfs_bios_boot(int fd, uint32_t sector_size, uint64_t partition_offset);
+int mssys_check_ntfs_bios_boot(int fd, uint32_t sector_size, uint64_t partition_offset);
+
 /* Open `path` with `flags` via /usr/libexec/authopen (admin prompt). Returns fd or -1. */
 int muffin_authopen(const char *path, int flags);
 

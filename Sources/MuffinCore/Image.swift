@@ -7,6 +7,13 @@ public final class MountedImage {
     private var attached = true
 
     public init(_ image: URL) throws {
+        // Already attached (e.g. double-clicked in Finder): reuse it and leave it attached.
+        if let existing = Self.existingMount(of: image) {
+            root = existing
+            device = ""
+            attached = false
+            return
+        }
         let mountRoot = FileManager.default.temporaryDirectory.appendingPathComponent("muffin-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: mountRoot, withIntermediateDirectories: true)
         let result = try plist("/usr/bin/hdiutil", ["attach", "-readonly", "-nobrowse", "-noverify", "-noautoopen",
@@ -21,6 +28,18 @@ public final class MountedImage {
             throw MuffinError("\(image.lastPathComponent) has no mountable file system (not an ISO?)")
         }
         root = URL(fileURLWithPath: mount)
+    }
+
+    static func existingMount(of image: URL) -> URL? {
+        guard let info = try? plist("/usr/bin/hdiutil", ["info", "-plist"]) else { return nil }
+        let wanted = image.resolvingSymlinksInPath().path
+        for img in (info["images"] as? [[String: Any]]) ?? [] {
+            guard let path = img["image-path"] as? String,
+                  URL(fileURLWithPath: path).resolvingSymlinksInPath().path == wanted else { continue }
+            let mounts = ((img["system-entities"] as? [[String: Any]]) ?? []).compactMap { $0["mount-point"] as? String }
+            if let m = mounts.first { return URL(fileURLWithPath: m) }
+        }
+        return nil
     }
 
     public func detach() {
@@ -70,7 +89,7 @@ public struct ImageInfo: Sendable {
         s += isWindows ? ", Windows installer" : (isHybrid ? ", bootable hybrid image" : ", generic image")
         if !efiArchs.isEmpty { s += ", UEFI (\(efiArchs.joined(separator: ", ")))" }
         if hasBootmgr { s += ", BIOS (bootmgr)" }
-        if needsWimSplit { s += ", >4GB file (will split)" }
+        if needsWimSplit { s += ", >4GB file (FAT32 splits it, NTFS doesn't need to)" }
         return s
     }
 

@@ -54,6 +54,10 @@ final class IntegrationTests: XCTestCase {
         try wimlib("capture", p2.path, install, "Windows 11 Pro", "--compress=none")
         try wimlib("info", install, "1", "--image-property", "WINDOWS/VERSION/BUILD=\(build)")
 
+        // Real ISOs hand out read-only files; make the fixture do the same.
+        for rel in ["setup.exe", "sources/boot.wim", "sources/appraiserres.dll"] {
+            try fm.setAttributes([.posixPermissions: 0o444], ofItemAtPath: root.appendingPathComponent(rel).path)
+        }
         let iso = work.appendingPathComponent("win.iso")
         try sh("/usr/bin/hdiutil", ["makehybrid", "-iso", "-joliet", "-udf", "-default-volume-name", "CCCOMA_X64FRE_EN-US_DV9",
                                     "-o", iso.path, root.path])
@@ -87,6 +91,15 @@ final class IntegrationTests: XCTestCase {
         XCTAssertEqual(info.efiArchs, ["x64"])
         XCTAssertEqual(info.installImage?.lowercased(), "sources/install.wim")
         XCTAssertEqual(info.recommendedMode, .windows)
+    }
+
+    func testReusesAnISOTheUserAlreadyMounted() throws {
+        let iso = try makeWindowsISO(installMiB: 1)
+        let out = try sh("/usr/bin/hdiutil", ["attach", "-readonly", "-nobrowse", "-noverify", iso.path])
+        let dev = try XCTUnwrap(out.split(separator: "\n").first?.split(separator: "\t").first.map { String($0).trimmingCharacters(in: .whitespaces) })
+        attached.append(dev)
+        XCTAssertTrue(try ImageInfo.inspect(iso).isWindows)
+        XCTAssertTrue(try sh("/usr/bin/hdiutil", ["info"]).contains(dev), "the user's mount must stay attached")
     }
 
     func testWindowsGPTWithSplitAndCustomization() throws {
@@ -154,6 +167,63 @@ final class IntegrationTests: XCTestCase {
         defer { close(fd) }
         XCTAssertEqual(mssys_check_bios_boot(fd, 512, UInt64(offset)), 1)
     }
+
+    func testWindowsNTFS(scheme: WriteOptions.Scheme) throws {
+        let iso = try makeWindowsISO(installMiB: 8)
+        let disk = try makeTargetDisk(mib: 200)
+        var options = WriteOptions(mode: .windows)
+        options.allowVirtual = true
+        options.scheme = scheme
+        options.windowsFileSystem = .ntfs
+        options.unattend = Unattend(options: [.bypassSecureBootTPMRAM, .noOnlineAccount])
+        var values: [Double] = []
+        try Writer(image: iso, target: disk, options: options, log: { _ in }, progress: { values.append($0) }).run()
+        XCTAssertEqual(values.last, 1)
+        XCTAssertEqual(values, values.sorted())
+
+        let parts = try Writer.partitions(Disk.info(disk))
+        XCTAssertEqual(parts.count, 2)
+        // macOS mounts NTFS read-only: enough to check what Windows Setup will see.
+        _ = try? diskutil("mount", "readOnly", parts[0].id)
+        var info = try diskutilPlist("info", "-plist", parts[0].id)
+        for _ in 0..<20 where (info["MountPoint"] as? String ?? "").isEmpty {   // NTFS mounts asynchronously
+            Thread.sleep(forTimeInterval: 0.5)
+            info = try diskutilPlist("info", "-plist", parts[0].id)
+        }
+        XCTAssertEqual(info["FilesystemType"] as? String, "ntfs")
+        let mount = try XCTUnwrap(info["MountPoint"] as? String)
+        XCTAssertFalse(mount.isEmpty, "NTFS volume did not mount")
+        let vol = URL(fileURLWithPath: mount)
+        let fm = FileManager.default
+        XCTAssertTrue(fm.fileExists(atPath: vol.appendingPathComponent("sources/install.wim").path), "no split on NTFS")
+        XCTAssertTrue(fm.fileExists(atPath: vol.appendingPathComponent("efi/boot/bootx64.efi").path))
+        XCTAssertEqual(Writer.fileSize(vol.appendingPathComponent("sources/appraiserres.dll")), 0)
+        XCTAssertTrue(fm.fileExists(atPath: vol.appendingPathComponent("setup.dll").path))
+        try wimlib("verify", vol.appendingPathComponent("sources/install.wim").path)
+        let out = work.appendingPathComponent("extract-\(scheme.rawValue)")
+        try wimlib("extract", vol.appendingPathComponent("sources/boot.wim").path, "2", "/Autounattend.xml", "--dest-dir=\(out.path)")
+        XCTAssertTrue(try String(contentsOf: out.appendingPathComponent("Autounattend.xml"), encoding: .utf8).contains("BypassTPMCheck"))
+
+        // UEFI:NTFS partition holds Rufus' image byte for byte.
+        let img = try Data(contentsOf: try XCTUnwrap(Writer.resource("uefi-ntfs", "img")))
+        let h = try FileHandle(forReadingFrom: URL(fileURLWithPath: "/dev/r\(disk)"))
+        defer { try? h.close() }
+        try h.seek(toOffset: UInt64(parts[1].offset))
+        XCTAssertEqual(try h.read(upToCount: img.count), img)
+
+        if scheme == .mbr {
+            let fd = open("/dev/r\(disk)", O_RDONLY)
+            defer { close(fd) }
+            XCTAssertEqual(mssys_check_ntfs_bios_boot(fd, 512, UInt64(parts[0].offset)), 1)
+            var mbr = [UInt8](repeating: 0, count: 512)
+            XCTAssertEqual(pread(fd, &mbr, 512, 0), 512)
+            XCTAssertEqual(mbr[0x1C2], 0x07)
+            XCTAssertEqual(mbr[0x1D2], 0xEF)
+        }
+    }
+
+    func testWindowsNTFSGPT() throws { try testWindowsNTFS(scheme: .gpt) }
+    func testWindowsNTFSMBR() throws { try testWindowsNTFS(scheme: .mbr) }
 
     func testDDWritesExactBytes() throws {
         let img = work.appendingPathComponent("linux.img")

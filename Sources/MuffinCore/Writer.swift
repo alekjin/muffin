@@ -15,8 +15,14 @@ public struct WriteOptions: Sendable {
     /// install.wim at or above this size is split into .swm parts of `splitPartMiB`.
     public var splitAbove: Int64 = fat32MaxFile
     public var splitPartMiB = 4000
+    /// Windows mode file system: FAT32 (+ split install.wim) or NTFS (+ UEFI:NTFS), as in Rufus.
+    public var windowsFileSystem: WindowsFileSystem = .fat32
 
     public init(mode: WriteMode) { self.mode = mode }
+}
+
+public enum WindowsFileSystem: String, Sendable, CaseIterable {
+    case fat32 = "FAT32", ntfs = "NTFS"
 }
 
 public final class Writer: @unchecked Sendable {
@@ -25,7 +31,16 @@ public final class Writer: @unchecked Sendable {
     let options: WriteOptions
     let log: (String) -> Void
     let progress: (Double) -> Void
-    private var cancelled = false
+    var cancelled = false {
+        didSet { cancelFlagC.pointee = cancelled ? 1 : 0 }
+    }
+    /// Same flag for C code (ntfs-3g copy loop).
+    let cancelFlagC: UnsafeMutablePointer<Int32> = {
+        let p = UnsafeMutablePointer<Int32>.allocate(capacity: 1)
+        p.initialize(to: 0)
+        return p
+    }()
+    deinit { cancelFlagC.deallocate() }
 
     public init(image: URL, target: String, options: WriteOptions,
                 log: @escaping (String) -> Void = { print($0) }, progress: @escaping (Double) -> Void = { _ in }) {
@@ -38,7 +53,7 @@ public final class Writer: @unchecked Sendable {
 
     public func cancel() { cancelled = true }
 
-    private func checkCancelled() throws {
+    func checkCancelled() throws {
         if cancelled { throw MuffinError("Cancelled") }
     }
 
@@ -47,7 +62,7 @@ public final class Writer: @unchecked Sendable {
         log("Target: \(disk.label)")
         switch options.mode {
         case .dd: try writeRaw(disk)
-        case .windows: try writeWindows(disk)
+        case .windows: try options.windowsFileSystem == .ntfs ? writeWindowsNTFS(disk) : writeWindows(disk)
         }
         progress(1)
         log("Done.")
@@ -299,9 +314,9 @@ public final class Writer: @unchecked Sendable {
     }
 
     /// Embedded resource; inside MUFFIN.app the SwiftPM bundle lives in Contents/Resources.
-    static func resource(_ name: String) -> URL? {
+    static func resource(_ name: String, _ ext: String = "exe") -> URL? {
         let inApp = Bundle.main.resourceURL.flatMap { Bundle(url: $0.appendingPathComponent("Muffin_MuffinCore.bundle")) }
-        return (inApp ?? Bundle.module).url(forResource: name, withExtension: "exe", subdirectory: "Resources")
+        return (inApp ?? Bundle.module).url(forResource: name, withExtension: ext, subdirectory: "Resources")
     }
 
     /// PE/COFF machine type (0x8664 = x64, 0xAA64 = ARM64), 0 if not a PE file.
