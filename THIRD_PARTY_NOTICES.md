@@ -7,6 +7,7 @@ with GPLv3 and their full texts are in [LICENSES/](LICENSES).
 | Component | Version | License | Where in MUFFIN | Changes |
 |---|---|---|---|---|
 | [Rufus](https://github.com/pbatard/rufus) by Pete Batard | `8337c3e` | GPL-3.0-or-later | `Sources/MuffinCore/Unattend.swift`, `Writer.customize()`, Windows image detection, `Sources/CMuffin/mssys.c` | Ported from C/Win32 to Swift/POSIX |
+| Rufus translations (`res/loc/rufus.loc`) by the Rufus translators | from Rufus `8337c3e` | GPL-3.0-or-later | `Sources/MuffinApp/Resources/*.lproj` | Subset, `%s`→`%@`, "Rufus"→"MUFFIN" |
 | [Fido](https://github.com/pbatard/Fido) by Pete Batard | 1.72 | GPL-3.0-or-later | `Sources/MuffinCore/ISODownload.swift` | Ported from PowerShell to Swift |
 | [ms-sys](https://ms-sys.sourceforge.net/) by Henrik Carlqvist, as modified in Rufus | from Rufus `8337c3e` | GPL-2.0-or-later | `Sources/CMuffin/br.c`, `fat32.c`, `ntfs.c`, `*.h` | Unchanged |
 | ms-sys `file.c`, as modified in Rufus | from Rufus `8337c3e` | GPL-2.0-or-later | `Sources/CMuffin/file.c` | Win32 I/O replaced with `pread`/`pwrite` |
