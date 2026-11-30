@@ -3,6 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "Muffin",
+    defaultLocalization: "en",
     platforms: [.macOS(.v13)],
     products: [
         .executable(name: "muffin", targets: ["muffin"]),
@@ -19,7 +20,8 @@ let package = Package(
                             .unsafeFlags(["-w", "-UDEBUG"])]),
         .target(name: "MuffinCore", dependencies: ["CMuffin", "CNTFS"], resources: [.copy("Resources")]),
         .executableTarget(name: "muffin", dependencies: ["MuffinCore"]),
-        .executableTarget(name: "MuffinApp", dependencies: ["MuffinCore"]),
+        // UI strings: Rufus' translations (res/loc/rufus.loc), see scripts/import-rufus-loc.py
+        .executableTarget(name: "MuffinApp", dependencies: ["MuffinCore"], resources: [.process("Resources")]),
         .testTarget(name: "MuffinCoreTests", dependencies: ["MuffinCore", "CMuffin"]),
     ],
     swiftLanguageModes: [.v5]

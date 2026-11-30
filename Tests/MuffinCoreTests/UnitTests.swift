@@ -115,3 +115,51 @@ final class DownloadTests: XCTestCase {
         }
     }
 }
+
+/// Translations come from Rufus; a missing key or a mismatched format specifier
+/// would show a raw ID or crash String(format:), so check every language.
+final class LocalizationTests: XCTestCase {
+    let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+
+    func strings(_ lproj: String) throws -> [String: String] {
+        let url = root.appendingPathComponent("Sources/MuffinApp/Resources/\(lproj).lproj/Localizable.strings")
+        return try XCTUnwrap(NSDictionary(contentsOf: url) as? [String: String], lproj)
+    }
+
+    func specifiers(_ s: String) -> [String] {
+        s.replacingOccurrences(of: "%%", with: "").matches(of: #/%(\d+\$)?[@dfsu]/#).map { String($0.output.0) }.sorted()
+    }
+
+    func testEveryLanguageHasEveryKeyWithMatchingSpecifiers() throws {
+        let dirs = try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("Sources/MuffinApp/Resources").path)
+            .filter { $0.hasSuffix(".lproj") }.map { String($0.dropLast(6)) }
+        XCTAssertEqual(dirs.count, 38)
+        let en = try strings("en")
+        for lang in dirs {
+            let t = try strings(lang)
+            XCTAssertEqual(Set(t.keys), Set(en.keys), lang)
+            for (key, value) in en {
+                // Dropping an argument is fine (some Rufus translations do); adding or changing one would crash.
+                var allowed = specifiers(value)
+                for spec in specifiers(t[key] ?? "") {
+                    guard let i = allowed.firstIndex(of: spec) else { XCTFail("\(lang) \(key): unexpected \(spec)"); break }
+                    allowed.remove(at: i)
+                }
+            }
+        }
+    }
+
+    func testCodeOnlyUsesKnownKeys() throws {
+        let en = try strings("en")
+        let dir = root.appendingPathComponent("Sources/MuffinApp")
+        for file in try FileManager.default.contentsOfDirectory(atPath: dir.path) where file.hasSuffix(".swift") {
+            let code = try String(contentsOf: dir.appendingPathComponent(file), encoding: .utf8)
+            for m in code.matches(of: #/L\("([A-Z_0-9]+)"/#) {
+                XCTAssertNotNil(en[String(m.output.1)], "\(file): \(m.output.1)")
+            }
+            for m in code.matches(of: #/key: "([A-Z_0-9]+)"/#) {
+                XCTAssertNotNil(en[String(m.output.1)], "\(file): \(m.output.1)")
+            }
+        }
+    }
+}
