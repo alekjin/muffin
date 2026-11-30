@@ -7,7 +7,10 @@
 - **Windows 11 setup tweaks** from Rufus: bypass TPM / Secure Boot / RAM checks, skip the online Microsoft account,
   create a local account, skip privacy questions, disable BitLocker, remove OneDrive/Outlook/Teams/Copilot, and more.
 - **Linux and other images** (Ubuntu, Fedora, Raspberry Pi `.img`, ...) in raw DD mode.
-- Native SwiftUI app and a CLI, for Intel and Apple Silicon Macs.
+- **Official Windows ISO download** from Microsoft (Windows 11 / 10, every edition and all 38 languages, x64 / ARM64),
+  ported from Rufus' DOWNLOAD button ([Fido](https://github.com/pbatard/Fido)).
+- Native SwiftUI app with two layouts (View › Layout, or Settings): **Rufus** (classic) and **Mac** (grouped form),
+  plus a CLI. Intel and Apple Silicon Macs.
 - Safe by default: internal disks are never listed. Like Rufus, external HDDs/SSDs are hidden unless you ask for them.
 
 ## Requirements
@@ -32,6 +35,8 @@ muffin write Win11.iso disk4 --bypass-tpm --no-online-account --user alek
 muffin write Win11.iso disk4 --scheme mbr          # also boots on legacy BIOS
 muffin write ubuntu.iso disk4                      # DD mode (auto for non-Windows images)
 muffin unattend --bypass-tpm --qol                 # print the generated unattend.xml
+muffin download --list                             # releases, editions, languages
+muffin download --lang Korean --arch x64           # official Windows 11 ISO to ~/Downloads
 ```
 
 `write` asks you to type the disk identifier before erasing anything (`--yes` skips this).
@@ -80,10 +85,11 @@ MUFFIN is a re-implementation for macOS. These parts are taken from
 | `Writer.customize()` | port of `ApplyWindowsCustomization()` in `src/wue.c` |
 | `Sources/MuffinCore/Resources/setup_*.exe` | `res/setup/` (Windows 11 24H2 setup wrapper), unchanged |
 | Windows image detection | markers from `check_iso_props()` in `src/iso.c` |
+| `Sources/MuffinCore/ISODownload.swift` | port of [Fido](https://github.com/pbatard/Fido) (GPLv3), Microsoft's download API flow |
 
 Not ported (need a Windows host or NTFS): copying the host's locale/timezone, editing the offline registry
 hive, swapping in 2023-signed bootloaders, Windows To Go, NTFS + UEFI:NTFS, persistent Linux partitions,
-bad block checks, ISO downloads.
+bad block checks.
 
 ## Credits
 
