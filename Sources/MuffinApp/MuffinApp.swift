@@ -24,6 +24,16 @@ struct MuffinApp: App {
         }
         .windowResizability(.contentSize)
         .commands {
+            CommandGroup(replacing: .help) {
+                Button("Licenses & Third-Party Notices") {
+                    // Shipped in Contents/Resources by scripts/bundle.sh
+                    if let url = Bundle.main.url(forResource: "THIRD_PARTY_NOTICES", withExtension: "md") {
+                        NSWorkspace.shared.open(url)
+                    } else if let url = URL(string: "https://github.com/pbatard/rufus") {
+                        NSWorkspace.shared.open(url)
+                    }
+                }
+            }
             CommandGroup(after: .toolbar) {
                 Picker("Layout", selection: $layout) {
                     ForEach(Layout.allCases, id: \.self) { Text("\($0.rawValue) Layout").tag($0) }
@@ -62,6 +72,7 @@ final class Model: ObservableObject {
     // Format options
     @Published var label = ""
     @Published var fileSystem: Writer.FileSystem = .fat32
+    @Published var windowsFS: WindowsFileSystem = .fat32
     // Windows User Experience
     @Published var wue: UnattendOptions = .rufusDefault
     @Published var username = NSUserName()
@@ -187,6 +198,7 @@ final class Model: ObservableObject {
         var options = WriteOptions(mode: isWindows ? .windows : .dd)
         options.scheme = scheme
         options.label = label.isEmpty ? nil : label
+        options.windowsFileSystem = windowsFS
         if isWindows {
             var o = wue
             if o.contains(.setUser) && Unattend.sanitizedUsername(username) == nil { o.remove(.setUser) }
@@ -290,7 +302,7 @@ struct ContentView: View {
         .alert("MUFFIN 0.2.0", isPresented: $m.showAbout) {
             Button("OK") {}
         } message: {
-            Text("Mac USB Flash & Format INstaller\n\nInspired by and reusing code from Rufus and Fido by Pete Batard (GPLv3).\nms-sys by Henrik Carlqvist. wimlib by Eric Biggers.\n\nLicensed under the GNU GPL v3.")
+            Text("Mac USB Flash & Format INstaller\n\nInspired by and reusing code from Rufus, Fido and UEFI:NTFS by Pete Batard (GPLv3), ms-sys by Henrik Carlqvist (GPLv2+) and ntfs-3g by Tuxera (LGPLv2+/GPLv2+). Uses wimlib by Eric Biggers.\n\nLicensed under the GNU GPL v3. See Help › Licenses & Third-Party Notices.")
         }
     }
 }

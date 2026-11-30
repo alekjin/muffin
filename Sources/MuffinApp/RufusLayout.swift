@@ -72,13 +72,21 @@ struct RufusLayout: View {
             header("Format Options")
             field("Volume label") {
                 TextField("", text: $m.label).disabled(m.isDD)
+                    .onChange(of: m.windowsFS) { _ in m.label = m.windowsFS == .ntfs ? (m.info?.volumeLabel ?? m.label) : Writer.fatLabel(m.label) }
             }
             HStack(alignment: .top, spacing: 12) {
                 field("File system") {
-                    Picker("", selection: $m.fileSystem) {
-                        Text("FAT32 (Default)").tag(Writer.FileSystem.fat32)
-                        if m.boot == .nonBootable { Text("exFAT").tag(Writer.FileSystem.exfat) }
-                    }.labelsHidden().disabled(m.boot != .nonBootable)
+                    if m.isWindows {
+                        Picker("", selection: $m.windowsFS) {
+                            Text("FAT32 (Default)").tag(WindowsFileSystem.fat32)
+                            Text("NTFS").tag(WindowsFileSystem.ntfs)
+                        }.labelsHidden()
+                    } else {
+                        Picker("", selection: $m.fileSystem) {
+                            Text("FAT32 (Default)").tag(Writer.FileSystem.fat32)
+                            if m.boot == .nonBootable { Text("exFAT").tag(Writer.FileSystem.exfat) }
+                        }.labelsHidden().disabled(m.boot != .nonBootable)
+                    }
                 }
                 field("Cluster size") {
                     Picker("", selection: .constant(0)) { Text("Default").tag(0) }.labelsHidden().disabled(true)

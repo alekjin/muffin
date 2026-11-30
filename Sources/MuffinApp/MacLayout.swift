@@ -48,6 +48,12 @@ struct MacLayout: View {
                             Text("GPT — UEFI").tag(WriteOptions.Scheme.gpt)
                             Text("MBR — BIOS and UEFI").tag(WriteOptions.Scheme.mbr)
                         }
+                        if m.isWindows {
+                            Picker("File system", selection: $m.windowsFS) {
+                                Text("FAT32 — splits files over 4 GB").tag(WindowsFileSystem.fat32)
+                                Text("NTFS — adds a UEFI:NTFS partition").tag(WindowsFileSystem.ntfs)
+                            }
+                        }
                         if m.boot == .nonBootable {
                             Picker("File system", selection: $m.fileSystem) {
                                 Text("FAT32").tag(Writer.FileSystem.fat32)
