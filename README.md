@@ -22,7 +22,7 @@
 
 ---
 
-## Highlights (v0.4.0)
+## Highlights (v1.0.0)
 
 - **Zero External Dependencies on Plain macOS**: Built-in vendored `wimlib 1.14.5` (`CWim`) and `ntfs-3g` (`CNTFS`) run directly inside the app and CLI—no Homebrew, no `brew install wimlib`, and no external binaries required.
 - **Universal macOS Binary**: Native SwiftUI + `DiskArbitration` + `authopen` (`x86_64` & `arm64`, macOS 13+). Never runs the GUI as root; requests administrator authorization only when opening raw disk devices.
@@ -45,11 +45,15 @@
 - **OS**: macOS 13.0 (Ventura) or newer on Apple Silicon (`arm64`) or Intel (`x86_64`).
 - **Runtime prerequisites**: **None.** Standard macOS system frameworks (`/usr/lib/libcompression.dylib`, `/usr/bin/gunzip`, `/usr/bin/bunzip2`, `/usr/bin/unzip`, `hdiutil`, `diskutil`, `authopen`) and vendored C libraries (`CNTFS`, `CWim`, `CMuffin`) are self-contained.
 
+### Download
+
+Get `MUFFIN-1.0.0.zip` from [Releases](https://github.com/alekjin/muffin/releases/latest), unzip, and move `MUFFIN.app` to Applications. The app is not notarized, so macOS blocks the first launch: open System Settings → Privacy & Security → **Open Anyway**, or run `xattr -dr com.apple.quarantine /Applications/MUFFIN.app`.
+
 ### Build Universal `.app` Bundle
 
 ```bash
-git clone https://github.com/alekjin/rufus.git
-cd rufus
+git clone https://github.com/alekjin/muffin.git
+cd muffin
 ./scripts/bundle.sh
 open build/MUFFIN.app
 ```
@@ -127,6 +131,9 @@ build/MUFFIN.app/Contents/MacOS/muffin-cli --help
 MUFFIN is licensed under the **GNU General Public License v3.0** ([LICENSE](LICENSE)).
 
 Embedded third-party components and licenses are documented in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and stored under [LICENSES](LICENSES):
-- **ntfs-3g** (GPLv2+) in `Sources/CNTFS`
+- **Rufus**, **Fido**, **UEFI:NTFS** by Pete Batard (GPLv3+ / GPLv2+): Windows customization, ISO download, `uefi-ntfs.img`, translations
+- **ms-sys** (GPLv2+): MBR and boot-record code in `Sources/CMuffin`
+- **ntfs-3g** (libntfs-3g LGPLv2+, mkntfs GPLv2+) in `Sources/CNTFS`
 - **wimlib 1.14.5** (LGPLv3+ / GPLv3+) in `Sources/CWim`
-- **Rufus** (`UEFI:NTFS`, MBR boot code, Microsoft download endpoints, localizations — GPLv3+)
+
+MUFFIN is an independent project, not affiliated with or endorsed by Microsoft or the Rufus project.

@@ -22,7 +22,7 @@
 
 ---
 
-## 核心特性 (v0.4.0)
+## 核心特性 (v1.0.0)
 
 - **零外部依赖，脱离 Homebrew 运行**：内置静态链接的 `wimlib 1.14.5`（`CWim`）与 `ntfs-3g`（`CNTFS`），无需 `brew install wimlib` 或额外工具即可在纯净 macOS 上运行全部功能。
 - **Universal macOS 应用**：基于 SwiftUI + `DiskArbitration` + `authopen` 构建（同时支持 `x86_64` 与 `arm64`，macOS 13+）。GUI 不以 root 权限启动，仅在打开原始块设备写入时请求管理员授权。
@@ -41,9 +41,13 @@
 
 - **系统要求**：macOS 13.0 (Ventura) 或更高版本（Apple Silicon 与 Intel 通用），**无外部依赖**。
 
+**下载：** 从 [Releases](https://github.com/alekjin/muffin/releases/latest) 获取 `MUFFIN-1.0.0.zip`，解压后将 `MUFFIN.app` 移到“应用程序”。此 App 未经公证，首次启动会被 macOS 阻止：前往 系统设置 → 隐私与安全性 → **仍要打开**，或运行 `xattr -dr com.apple.quarantine /Applications/MUFFIN.app`。
+
+从源码构建：
+
 ```bash
-git clone https://github.com/alekjin/rufus.git
-cd rufus
+git clone https://github.com/alekjin/muffin.git
+cd muffin
 ./scripts/bundle.sh
 open build/MUFFIN.app
 swift test

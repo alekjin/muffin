@@ -74,7 +74,7 @@ func noticesText() -> String {
         return s
     }
     return """
-    MUFFIN 0.4.0 — Mac USB Flash & Format INstaller
+    MUFFIN 1.0.0 — Mac USB Flash & Format INstaller
     License: GNU General Public License v3.0 (GPL-3.0-or-later)
 
     Third-Party Components:
@@ -525,7 +525,7 @@ struct ContentView: View {
             Button(L("IDC_ABOUT_LICENSE")) { openNotices(fallbackShowLicense: { m.showLicense = true }) }
             Button(L("IDOK"), role: .cancel) {}
         } message: {
-            Text("MUFFIN 0.4.0 · Mac USB Flash & Format INstaller\n\nBased on Rufus, Fido and UEFI:NTFS by Pete Batard (GPLv3), ms-sys by Henrik Carlqvist (GPLv2+), ntfs-3g by Tuxera (LGPLv2+/GPLv2+) and wimlib 1.14.5 by Eric Biggers (GPLv3+/LGPLv3+). Translations from the Rufus project.\n\nGNU GPL v3")
+            Text("MUFFIN 1.0.0 · Mac USB Flash & Format INstaller\n\nBased on Rufus, Fido and UEFI:NTFS by Pete Batard (GPLv3), ms-sys by Henrik Carlqvist (GPLv2+), ntfs-3g by Tuxera (LGPLv2+/GPLv2+) and wimlib 1.14.5 by Eric Biggers (GPLv3+/LGPLv3+). Translations from the Rufus project.\n\nGNU GPL v3")
         }
     }
 }

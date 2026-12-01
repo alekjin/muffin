@@ -22,7 +22,7 @@
 
 ---
 
-## Points forts (v0.4.0)
+## Points forts (v1.0.0)
 
 - **Zéro dépendance externe (sans Homebrew)** : `wimlib 1.14.5` (`CWim`) et `ntfs-3g` (`CNTFS`) sont intégrés et liés statiquement, sans `brew install wimlib`.
 - **Binaire macOS universel** : SwiftUI + `DiskArbitration` + `authopen` (`x86_64` & `arm64`, macOS 13+). L'interface ne s'exécute jamais en root ; l'authentification administrateur n'est demandée que pour l'accès brut au disque.
@@ -41,9 +41,13 @@
 
 - **Système** : macOS 13.0 (Ventura) ou ultérieur (Apple Silicon & Intel), **sans aucune dépendance externe**.
 
+**Téléchargement :** récupérez `MUFFIN-1.0.0.zip` dans [Releases](https://github.com/alekjin/muffin/releases/latest), décompressez-le et placez `MUFFIN.app` dans Applications. L'app n'est pas notarisée, macOS bloque donc le premier lancement : Réglages Système → Confidentialité et sécurité → **Ouvrir quand même**, ou exécutez `xattr -dr com.apple.quarantine /Applications/MUFFIN.app`.
+
+Compiler depuis les sources :
+
 ```bash
-git clone https://github.com/alekjin/rufus.git
-cd rufus
+git clone https://github.com/alekjin/muffin.git
+cd muffin
 ./scripts/bundle.sh
 open build/MUFFIN.app
 swift test
