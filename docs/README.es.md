@@ -33,7 +33,7 @@
 - **Descarga oficial de ISO de Windows**: Descarga Windows 11 26H2 y Windows 10 22H2 (`x64` / `arm64`) desde Microsoft con coincidencia automática de idioma, reintento y copia de enlace válido por 24 h.
 - **Modo DD e imágenes comprimidas**: Escritura directa en modo DD para Linux, BSD, Raspberry Pi y `.xz`, `.gz`, `.bz2`, `.zip` con descompresión en flujo.
 - **Modo imagen ISO para Linux y persistencia**: Copia la ISO a FAT32 (UEFI y, con MBR, BIOS mediante el Syslinux/GRUB de la ISO), adapta la configuración de arranque a la nueva etiqueta y crea una partición persistente ext3 para Ubuntu / Debian Live. Las ISO híbridas siguen pudiendo escribirse en modo DD.
-- **FreeDOS**: Unidad de arranque FreeDOS (FAT32, MBR) como en Rufus.
+- **FreeDOS**: Unidad de arranque FreeDOS (FAT32, MBR) como en Rufus, con la distribución de teclado y la página de códigos de este Mac.
 - **Formato no arrancable y utilidades de disco**: **FAT32 / exFAT / NTFS / UDF / ext2 / ext3 / ext4** (`GPT` / `MBR`), tamaño de clúster para FAT32, exFAT, NTFS y ext, **formato rápido o completo** (llenado con ceros), **comprobación de bloques defectuosos** (1, 2 o 4 pasadas: `0x55`, `0xAA`, `0xFF`, `0x00`), **guardar unidad como `.img`** y **sumas de comprobación (`MD5`, `SHA-1`, `SHA-256`, `SHA-512`)** con comparación y copia.
 - **38 idiomas y doble diseño**: Diseño nativo **Mac** o clásico **Rufus**, soporte RTL y CLI completa.
 
@@ -69,5 +69,5 @@ swift test
 
 ## Diferencias con Rufus y licencia
 
-No incluye Windows To Go (requiere `bcdboot.exe`) ni opciones WUE exclusivas de Windows. El arranque BIOS en modo imagen ISO solo funciona si la ISO usa Syslinux 4.x / 6.04-pre1 o GRUB 2.16 (MUFFIN no descarga otras versiones); UEFI funciona siempre.  
+No incluye Windows To Go (requiere `bcdboot.exe`) ni opciones WUE exclusivas de Windows. Para el arranque BIOS en modo imagen ISO, MUFFIN incluye todas las versiones de Syslinux y GRUB que Rufus descarga cuando hace falta (3,3 MB).  
 Licencia **GPL v3.0** ([LICENSE](../LICENSE)); consulte [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) y [LICENSES](../LICENSES).

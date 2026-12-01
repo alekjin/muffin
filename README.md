@@ -34,7 +34,7 @@
 - **Official Microsoft Windows ISO Downloader**: Built-in Microsoft catalog flow for Windows 11 26H2 & Windows 10 22H2 (`x64` / `arm64`) with macOS language auto-matching, retry, and 24h link copy.
 - **DD Raw Mode & Compressed Images**: Direct raw writes for Linux, BSD, Raspberry Pi, and macOS disk images, including streaming decompression for `.xz`, `.gz`, `.bz2`, and `.zip`.
 - **Linux ISO Image Mode & Persistence**: Copy Linux ISOs to FAT32 (UEFI, plus BIOS through the ISO's own Syslinux/GRUB when `MBR` is selected), patch the boot configuration for the new volume label, and add an ext3 persistent partition for Ubuntu / Debian Live. Hybrid ISOs can still be written in DD mode.
-- **FreeDOS**: Bootable FreeDOS drive (FAT32, MBR), as in Rufus.
+- **FreeDOS**: Bootable FreeDOS drive (FAT32, MBR), as in Rufus, set up for this Mac's keyboard layout and code page.
 - **Non-Bootable Format & Drive Utilities**:
   - Format drives as **FAT32**, **exFAT**, **NTFS**, **UDF**, **ext2**, **ext3** or **ext4** (`GPT` or `MBR`), with selectable cluster sizes for FAT32, exFAT, NTFS and ext.
   - **Quick Format** / **Full Format** (zero-fill), **Bad Blocks Check** (1, 2, or 4 read/write pattern passes: `0x55`, `0xAA`, `0xFF`, `0x00`), **Save Drive to `.img`**, and **Checksums** (`MD5`, `SHA-1`, `SHA-256`, `SHA-512`) with expected-hash comparison & one-click copy.
@@ -68,7 +68,7 @@ open build/MUFFIN.app
 swift test
 ```
 
-> All 47 tests (`DownloadTests`, `HelperTests`, `IntegrationTests`, `LocalizationTests`, `UnattendTests`) run against virtual `hdiutil` sparse disk images without touching physical drives or requiring Homebrew.
+> All 48 tests (`DownloadTests`, `HelperTests`, `IntegrationTests`, `LocalizationTests`, `UnattendTests`) run against virtual `hdiutil` sparse disk images without touching physical drives or requiring Homebrew.
 
 ---
 
@@ -99,7 +99,7 @@ build/MUFFIN.app/Contents/MacOS/muffin-cli --help
 ### Common Options
 
 - **Write (`muffin write`)**: `--dd`, `--iso`, `--windows`, `--persistence SIZE` (e.g. `4G`, ISO Image mode), `--scheme gpt|mbr`, `--fs fat32|ntfs`, `--cluster-size N`, `--full-format`, `--bad-blocks 1|2|4`, `--label NAME`, `--yes`
-- **Format (`muffin format`)**: `--fs fat32|exfat|ntfs|udf|ext2|ext3|ext4`, `--freedos`, `--scheme gpt|mbr`, `--cluster-size N`, `--full-format`, `--bad-blocks 1|2|4`, `--label NAME`, `--yes`
+- **Format (`muffin format`)**: `--fs fat32|exfat|ntfs|udf|ext2|ext3|ext4`, `--freedos`, `--keyboard CODE`, `--scheme gpt|mbr`, `--cluster-size N`, `--full-format`, `--bad-blocks 1|2|4`, `--label NAME`, `--yes`
 - **Check (`muffin check`)**: `--passes 1|2|4`, `--yes`
 - **Download (`muffin download`)**: `--release 1|2`, `--edition N`, `--lang NAME`, `--arch x64|arm64`, `--out DIR`, `--list`, `--print-url`
 - **Windows User Experience (`write` / `unattend`)**: `--bypass-tpm`, `--no-online-account`, `--user NAME`, `--no-data-collection`, `--offline-drives`, `--disable-bitlocker`, `--qol`, `--s-mode`, `--skusipolicy`, `--silent`, `--edition N`
@@ -123,7 +123,7 @@ build/MUFFIN.app/Contents/MacOS/muffin-cli --help
 | Save drive to `.img` & Checksums + verify | Yes | Yes |
 | 38 UI languages + RTL + CLI | GUI only | GUI (Mac/Rufus layout) + CLI |
 | Linux ISO Image mode (file copy, label fixes) + persistent partition | Yes | Yes |
-| BIOS boot in ISO Image mode (Syslinux / GRUB) | Yes (downloads matching versions) | Yes when the ISO uses Syslinux 4.x / 6.04-pre1 or GRUB 2.16 (UEFI always) |
+| BIOS boot in ISO Image mode (Syslinux / GRUB, matched to the ISO's version) | Yes (downloads the version) | Yes (every version Rufus offers is bundled, 3.3 MB) |
 | Windows To Go | Yes | Not supported (requires `bcdboot.exe`) |
 | Windows-host-only WUE (copy PC settings, offline registry, 2023 cert swap) | Yes | Not applicable on macOS |
 
@@ -136,8 +136,8 @@ MUFFIN is licensed under the **GNU General Public License v3.0** ([LICENSE](LICE
 Embedded third-party components and licenses are documented in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and stored under [LICENSES](LICENSES):
 - **Rufus**, **Fido**, **UEFI:NTFS** by Pete Batard (GPLv3+ / GPLv2+): Windows customization, ISO download, ISO Image mode, `uefi-ntfs.img`, translations
 - **ms-sys** (GPLv2+): MBR and boot-record code in `Sources/CMuffin`
-- **Syslinux** 4.07 / 6.04-pre1 (GPLv2+): `libfat`, `libinstaller` and `ldlinux` for BIOS boot
-- **GRUB** 2.16 `core.img` (GPLv3+) and **FreeDOS** 1.4 kernel + FreeCOM (GPLv2+)
+- **Syslinux** 4.07–6.04 (GPLv2+): `libfat`, `libinstaller` and `ldlinux` for BIOS boot
+- **GRUB** `core.img` 2.00–2.16 (GPLv3+), from Rufus' files server, and **FreeDOS** 1.4 (GPLv2+)
 - **ntfs-3g** (libntfs-3g LGPLv2+, mkntfs GPLv2+) in `Sources/CNTFS`
 - **e2fsprogs** `libext2fs` (LGPLv2) in `Sources/CExt2`
 - **wimlib 1.14.5** (LGPLv3+ / GPLv3+) in `Sources/CWim`

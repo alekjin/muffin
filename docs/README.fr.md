@@ -33,7 +33,7 @@
 - **Téléchargement officiel d'ISO Windows** : Windows 11 26H2 & Windows 10 22H2 (`x64` / `arm64`) depuis Microsoft avec détection automatique de la langue, réessai et copie du lien 24 h.
 - **Mode DD & images compressées** : Écriture brute pour Linux, BSD, Raspberry Pi et décompression en flux de `.xz`, `.gz`, `.bz2`, `.zip`.
 - **Mode image ISO pour Linux & persistance** : copie de l'ISO sur FAT32 (UEFI et, en MBR, BIOS via le Syslinux/GRUB de l'ISO), adaptation de la configuration de démarrage au nouveau label et partition persistante ext3 pour Ubuntu / Debian Live. Les ISO hybrides restent inscriptibles en mode DD.
-- **FreeDOS** : clé de démarrage FreeDOS (FAT32, MBR) comme dans Rufus.
+- **FreeDOS** : clé de démarrage FreeDOS (FAT32, MBR) comme dans Rufus, avec la disposition de clavier et la page de codes de ce Mac.
 - **Formatage non bootable & utilitaires disque** : **FAT32 / exFAT / NTFS / UDF / ext2 / ext3 / ext4** (`GPT` / `MBR`), taille de cluster pour FAT32, exFAT, NTFS et ext, **formatage rapide / complet** (mise à zéro), **contrôle des blocs défectueux** (1, 2 ou 4 passes : `0x55`, `0xAA`, `0xFF`, `0x00`), **sauvegarde en `.img`**, et **sommes de contrôle (`MD5`, `SHA-1`, `SHA-256`, `SHA-512`)** avec comparaison et copie.
 - **38 langues & double présentation** : **Disposition Mac** ou **Rufus**, support RTL et CLI complète.
 
@@ -69,5 +69,5 @@ swift test
 
 ## Différences avec Rufus et licence
 
-Ne prend pas en charge Windows To Go (`bcdboot.exe`) ni les options WUE propres à un hôte Windows. Le démarrage BIOS en mode image ISO exige que l'ISO utilise Syslinux 4.x / 6.04-pre1 ou GRUB 2.16 (MUFFIN ne télécharge pas d'autres versions) ; l'UEFI fonctionne toujours.  
+Ne prend pas en charge Windows To Go (`bcdboot.exe`) ni les options WUE propres à un hôte Windows. Pour le démarrage BIOS en mode image ISO, MUFFIN embarque toutes les versions de Syslinux et GRUB que Rufus télécharge au besoin (3,3 Mo).  
 Sous licence **GPL v3.0** ([LICENSE](../LICENSE)) ; voir [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) et [LICENSES](../LICENSES).

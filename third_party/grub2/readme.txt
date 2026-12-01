@@ -23,3 +23,6 @@ This directory contains the Grub 2.0 boot records that are used by Rufus
 
 * For details, see src/format.c, src/msys/br.c and src/msys/inc/mbr_grub2.h.
 MUFFIN: core.img ships unchanged as Sources/MuffinCore/Resources/grub2-core.img; source and build steps above.
+
+MUFFIN: the other GRUB versions come from Rufus' files server (pbatard/rufus-web, files/); each folder of
+Sources/MuffinCore/Resources/bootloaders has the readme.txt (and patches) Pete Batard published with it.

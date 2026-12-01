@@ -72,8 +72,13 @@ extension IntegrationTests {
 
     func testFreeDOS() throws {
         let disk = try makeTargetDisk(mib: 64)
-        try Writer.format(disk, fileSystem: .fat32, label: "FreeDOS", scheme: .mbr, freeDOS: true, allowVirtual: true, log: { _ in })
+        try Writer.format(disk, fileSystem: .fat32, label: "FreeDOS", scheme: .mbr, freeDOS: true, dosKeyboard: "gr",
+                          allowVirtual: true, log: { _ in })
         let root = try mountPoint(of: disk)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("LOCALE/KEYB.EXE").path))
+        let autoexec = try String(contentsOf: root.appendingPathComponent("AUTOEXEC.BAT"), encoding: .utf8)
+        XCTAssertTrue(autoexec.contains("keyb gr,,\\locale\\keyboard.sys\r\n"), autoexec)
+        XCTAssertTrue(autoexec.contains("codepage select=858"), autoexec)
         XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("KERNEL.SYS").path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("COMMAND.COM").path))
         let part = try Writer.partitions(Disk.info(disk))[0]
@@ -134,7 +139,8 @@ extension IntegrationTests {
         XCTAssertEqual(info.syslinuxDir, "isolinux")
         XCTAssertEqual(info.grubVersion, "2.14")
         XCTAssertEqual(info.persistence, .casper)
-        XCTAssertEqual(try Writer.biosLoader(info), .syslinux(v4: false))
+        guard case .syslinux(_, _, let version) = try Writer.biosLoader(info) else { return XCTFail("expected Syslinux") }
+        XCTAssertEqual(version, "6.04/pre1")
     }
 
     func testISOModeGPTWithPersistence() throws {
@@ -188,8 +194,10 @@ extension IntegrationTests {
         XCTAssertEqual(muffin_check_grub2(fd, 512), 1)
         close(fd)
 
-        XCTAssertThrowsError(try Writer(image: try makeLinuxISO(grub: "2.14"), target: disk, options: options, log: { _ in }).run()) {
-            XCTAssertTrue("\($0)".contains("GRUB 2.14"), "\($0)")
+        // Other versions come from the bundled Rufus files; unknown ones are refused before erasing.
+        try Writer(image: try makeLinuxISO(grub: "2.14"), target: disk, options: options, log: { _ in }).run()
+        XCTAssertThrowsError(try Writer(image: try makeLinuxISO(grub: "9.99"), target: disk, options: options, log: { _ in }).run()) {
+            XCTAssertTrue("\($0)".contains("GRUB 9.99"), "\($0)")
         }
     }
 }
@@ -208,14 +216,51 @@ final class LinuxHelperTests: XCTestCase {
         XCTAssertNil(Writer.patchConfig("linux /casper/vmlinuz persistent\n", isoLabel: "A", usbLabel: "A", persistence: .casper))
     }
 
-    func testEmbeddedBootloaderVersions() throws {
-        let v6 = try XCTUnwrap(Writer.resource("ldlinux_v6", "sys").flatMap { FileManager.default.contents(atPath: $0.path) })
-        let parsed = try XCTUnwrap(ImageInfo.syslinuxVersion(in: v6))
-        XCTAssertEqual(parsed.version, Writer.embeddedSyslinuxV6.version)
-        XCTAssertEqual(parsed.extra, Writer.embeddedSyslinuxV6.extra)
-        let v4 = try XCTUnwrap(Writer.resource("ldlinux_v4", "sys").flatMap { FileManager.default.contents(atPath: $0.path) })
-        XCTAssertEqual(ImageInfo.syslinuxVersion(in: v4)?.version, "4.07")
+    func testBundledBootloaders() throws {
+        // Every bundled ldlinux.sys is the version its folder says (what the lookup relies on).
+        let root = try XCTUnwrap(Writer.bootloaders)
+        let dirs = try FileManager.default.contentsOfDirectory(atPath: root.path).filter { $0.hasPrefix("syslinux-") }
+        for dir in dirs {
+            for sub in [""] + ((try? FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent(dir).path)) ?? []) {
+                let rel = sub.isEmpty ? dir : "\(dir)/\(sub)"
+                guard let sys = Writer.bootloaderFile(rel, "ldlinux.sys") else { continue }
+                let v = try XCTUnwrap(ImageInfo.syslinuxVersion(in: sys), rel)
+                XCTAssertEqual(v.version, String(dir.dropFirst(9)), rel)
+                XCTAssertNotNil(Writer.bootloaderFile(rel, "ldlinux.bss"), rel)
+            }
+        }
+        XCTAssertGreaterThan(dirs.count, 8)
+
+        func grub(_ version: String, nonstandard: Bool = false, gdie: Bool = false, label: String? = nil) -> String? {
+            var info = ImageInfo(url: URL(fileURLWithPath: "/nonexistent.iso"), size: 0, volumeLabel: label, isWindows: false,
+                                 hasBootmgr: false, efiArchs: [], installImage: nil, largestFile: 0, isHybrid: false, compressedFormat: nil)
+            info.grubVersion = version
+            info.grubNonstandard = nonstandard
+            info.grubDebugIsEnabled = gdie
+            guard case .grub(let core, let v) = try? Writer.biosLoader(info) else { return nil }
+            XCTAssertGreaterThan(core.count, 30_000)
+            return v
+        }
+        XCTAssertEqual(grub("2.14"), "2.14")
+        XCTAssertEqual(grub("2.16"), "2.16")
+        XCTAssertEqual(grub("2.12-1ubuntu7"), "2.12")
+        XCTAssertEqual(grub("2.06", nonstandard: true, gdie: true, label: "Fedora-WS-Live-38-1-6"), "2.06-nonstandard-gdie-fedora-38")
+        XCTAssertEqual(grub("2.02~beta3"), "2.02-beta3")
+        XCTAssertNil(grub("9.99"))
+        XCTAssertEqual(Writer.sanitizeLabel("Fedora-WS-Live-38-1-6"), "fedora-38-1-6")
         XCTAssertEqual(ImageInfo.grubVersion(in: Data("xxGRUB  version %s\0\02.12\0".utf8)), "2.12")
+    }
+
+    func testDOSLocale() {
+        XCTAssertEqual(DOSLocale.files(keyboard: "us").map(\.0), ["AUTOEXEC.BAT"])
+        let ru = DOSLocale.files(keyboard: "ru")
+        XCTAssertEqual(ru.map(\.0), ["CONFIG.SYS", "AUTOEXEC.BAT"])
+        let autoexec = String(decoding: ru[1].1, as: UTF8.self)
+        XCTAssertTrue(autoexec.contains("prepare=((866) \\locale\\ega3.cpx)") && autoexec.contains("keyb ru,,\\locale\\keybrd2.sys"), autoexec)
+        XCTAssertEqual(String(decoding: DOSLocale.files(keyboard: "xx")[0].1, as: UTF8.self).contains("US-English"), true)
+        for kb in Set(DOSLocale.macLayouts.values) {
+            XCTAssertTrue(DOSLocale.drivers.contains { $0.keyboards.contains(kb) }, "\(kb) not in a FreeDOS keyboard file")
+        }
     }
 
     func testExtLabel() {

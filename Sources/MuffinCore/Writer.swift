@@ -426,7 +426,8 @@ public final class Writer: @unchecked Sendable {
 
     /// Non bootable format (or FreeDOS, Rufus' other boot selection) of a whole drive.
     public static func format(_ target: String, fileSystem: FileSystem, label: String, scheme: WriteOptions.Scheme,
-                              clusterSize: Int = 0, quickFormat: Bool = true, badBlocksPasses: Int = 0, freeDOS: Bool = false,
+                              clusterSize: Int = 0, quickFormat: Bool = true, badBlocksPasses: Int = 0,
+                              freeDOS: Bool = false, dosKeyboard: String? = nil,
                               allowVirtual: Bool = false, cancelled: () -> Bool = { false },
                               log: (String) -> Void = { print($0) }, progress: (Double) -> Void = { _ in }) throws {
         let disk = try Disk.validateTarget(target, allowVirtual: allowVirtual)
@@ -467,7 +468,7 @@ public final class Writer: @unchecked Sendable {
             }
         }
         if freeDOS {
-            try installFreeDOS(disk, log: log)
+            try installFreeDOS(disk, keyboard: dosKeyboard, log: log)
         }
         _ = try? diskutil("mountDisk", disk.id)
         progress(1)
@@ -524,8 +525,9 @@ public final class Writer: @unchecked Sendable {
         }
     }
 
-    /// Rufus' FreeDOS boot selection: BIOS boot code and the kernel + shell on the FAT32 volume.
-    static func installFreeDOS(_ disk: Disk, log: (String) -> Void) throws {
+    /// Rufus' FreeDOS boot selection: BIOS boot code, the kernel + shell, and the keyboard/code page
+    /// of this Mac (`keyboard`: a DOS code such as "gr"; nil = the Mac's current layout) in \LOCALE.
+    static func installFreeDOS(_ disk: Disk, keyboard: String?, log: (String) -> Void) throws {
         log("Writing BIOS boot code (FreeDOS)...")
         let main = try dataPartition(disk, scheme: .mbr)
         try diskutil("unmountDisk", "force", disk.id)
@@ -535,16 +537,24 @@ public final class Writer: @unchecked Sendable {
         close(fd)
         guard r == 0 else { throw MuffinError("Could not write FreeDOS boot records (ms-sys error \(r))") }
         try diskutil("mount", main.id)
-        let volume = try dataVolume(disk, label: "")
-        log("Copying FreeDOS files...")
-        for file in ["KERNEL.SYS", "COMMAND.COM"] {
-            guard let src = resource(file.components(separatedBy: ".")[0], file.components(separatedBy: ".")[1]) else {
-                throw MuffinError("\(file) resource missing")
-            }
-            try FileManager.default.copyItem(at: src, to: URL(fileURLWithPath: volume.mountPoint).appendingPathComponent(file))
+        let dest = URL(fileURLWithPath: try dataVolume(disk, label: "").mountPoint)
+        guard let src = resource("uefi-ntfs", "img")?.deletingLastPathComponent().appendingPathComponent("freedos"),
+              let files = try? FileManager.default.contentsOfDirectory(atPath: src.path), files.contains("KERNEL.SYS") else {
+            throw MuffinError("FreeDOS resources missing")
         }
-        // Like Rufus: with an AUTOEXEC.BAT, FreeCOM doesn't stop to ask for the date and time.
-        try Data("@ECHO OFF\r\n".utf8).write(to: URL(fileURLWithPath: volume.mountPoint).appendingPathComponent("AUTOEXEC.BAT"))
+        log("Copying FreeDOS files...")
+        let fm = FileManager.default
+        try fm.createDirectory(at: dest.appendingPathComponent("LOCALE"), withIntermediateDirectories: true)
+        for file in files {
+            let to = ["KERNEL.SYS", "COMMAND.COM"].contains(file) ? dest.appendingPathComponent(file)
+                                                                   : dest.appendingPathComponent("LOCALE").appendingPathComponent(file)
+            try fm.copyItem(at: src.appendingPathComponent(file), to: to)
+        }
+        let kb = keyboard ?? DOSLocale.currentKeyboard()
+        log("Using DOS keyboard '\(kb)'")
+        for (name, data) in DOSLocale.files(keyboard: kb) {
+            try data.write(to: dest.appendingPathComponent(name))
+        }
         sync()
     }
 

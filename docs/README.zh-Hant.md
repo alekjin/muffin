@@ -33,7 +33,7 @@
 - **官方 Windows ISO 下載**：內建 Microsoft 目錄下載流程（Windows 11 26H2 / Windows 10 22H2，`x64` / `arm64`），自動符合系統語言並支援重試與複製 24 小時下載連結。
 - **DD 原始寫入與壓縮映像串流解壓**：支援 `.img` / `.iso` / `.dmg` 及 `.xz`、`.gz`、`.bz2`、`.zip` 串流解壓寫入。
 - **Linux ISO 映像模式與永久儲存**：將 ISO 複製到 FAT32（UEFI；選擇 MBR 時亦可透過 ISO 內建的 Syslinux/GRUB 支援 BIOS），依新磁碟區標籤修正開機設定，並可為 Ubuntu / Debian Live 建立 ext3 永久分割區。混合 ISO 仍可使用 DD 模式寫入。
-- **FreeDOS**：與 Rufus 相同的 FreeDOS 開機碟（FAT32，MBR）。
+- **FreeDOS**：與 Rufus 相同的 FreeDOS 開機碟（FAT32，MBR），並使用此 Mac 的鍵盤配置與字碼頁。
 - **非開機格式化與磁碟公用程式**：支援 **FAT32 / exFAT / NTFS / UDF / ext2 / ext3 / ext4**（`GPT` / `MBR`）、FAT32、exFAT、NTFS 與 ext 叢集大小選擇、**快速 / 完整格式化**（填零）、**壞軌檢查**（1 / 2 / 4 次 `0x55`、`0xAA`、`0xFF`、`0x00` 讀寫驗證）、**將磁碟儲存為 `.img`**，以及 **雜湊值計算（`MD5`、`SHA-1`、`SHA-256`、`SHA-512`）與比對驗證**。
 - **38 種介面語言與雙版面**：可切換 **Mac 版面** 與經典 **Rufus 版面**，含 RTL 語言支援與完整 CLI 工具。
 
@@ -69,5 +69,5 @@ swift test
 
 ## 與 Rufus 差異及授權條款
 
-目前不支援 Windows To Go（需 Windows `bcdboot.exe`）以及僅限 Windows 主機的離線登錄檔設定。ISO 映像模式下的 BIOS 開機僅在 ISO 使用 Syslinux 4.x / 6.04-pre1 或 GRUB 2.16 時可用（MUFFIN 不會下載其他版本）；UEFI 一律可用。  
+目前不支援 Windows To Go（需 Windows `bcdboot.exe`）以及僅限 Windows 主機的離線登錄檔設定。ISO 映像模式下 BIOS 開機所需的各版本 Syslinux 與 GRUB（即 Rufus 依需求下載的檔案，共 3.3 MB）已全部內建於 MUFFIN。  
 採用 **GPL v3.0** 授權（[LICENSE](../LICENSE)），第三方授權請參閱 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) 與 [LICENSES](../LICENSES)。

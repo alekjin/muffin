@@ -36,6 +36,7 @@ Format options:
   --cluster-size N        Cluster/block size in bytes (fat32 4096..32768, exfat/ntfs 4096..65536,
                           ext 1024..4096)
   --freedos               Make the drive boot FreeDOS (FAT32, MBR)
+  --keyboard CODE         FreeDOS keyboard, e.g. gr, fr, uk (default: this Mac's keyboard layout)
   --full-format           Zero-fill the drive before formatting
   --bad-blocks 1|2|4      Check drive for bad blocks before formatting (1, 2 or 4 passes)
   --label NAME            Volume label (default MUFFIN)
@@ -299,6 +300,7 @@ do {
     case "format":
         let yes = flag("--yes"), virtual = flag("--allow-virtual"), fullFormat = flag("--full-format")
         let freeDOS = flag("--freedos")
+        let dosKeyboard = value("--keyboard")?.lowercased()
         let fsRaw = value("--fs") ?? "fat32"
         let schemeRaw = value("--scheme") ?? (freeDOS ? "mbr" : "gpt")
         let label = value("--label") ?? "MUFFIN"
@@ -314,6 +316,7 @@ do {
             fail("--cluster-size for \(fs.rawValue) must be one of \(fs.clusterSizes.dropFirst().map(String.init).joined(separator: ", "))")
         }
         if freeDOS && (fs != .fat32 || scheme != .mbr) { fail("--freedos needs --fs fat32 and --scheme mbr") }
+        if dosKeyboard != nil && !freeDOS { fail("--keyboard needs --freedos") }
         let disk = try Disk.validateTarget(args[0], allowVirtual: virtual)
         if !yes { confirm(disk) }
         let printer = ProgressPrinter()
@@ -321,7 +324,7 @@ do {
         let sig = installSIGINT { cancelled.value = true }
         defer { sig.cancel(); printer.finish() }
         try Writer.format(disk.id, fileSystem: fs, label: label, scheme: scheme,
-                          clusterSize: clusterSize, quickFormat: !fullFormat, badBlocksPasses: badBlocks, freeDOS: freeDOS,
+                          clusterSize: clusterSize, quickFormat: !fullFormat, badBlocksPasses: badBlocks, freeDOS: freeDOS, dosKeyboard: dosKeyboard,
                           allowVirtual: virtual, cancelled: { cancelled.value },
                           log: { printer.log($0) }, progress: { printer.update($0) })
 

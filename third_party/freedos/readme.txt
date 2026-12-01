@@ -10,6 +10,6 @@ o KEYB.EXE was extracted from packages\base\keyb.zip
 o The KEYB###.SYS keyboard layouts were extracted from packages\base\keyb_lay.zip
 o MODE.COM was extracted from packages\base\mode.zip
 
-MUFFIN: KERNEL.SYS and COMMAND.COM ship unchanged in Sources/MuffinCore/Resources. Corresponding source:
+MUFFIN: The FreeDOS files ship unchanged in Sources/MuffinCore/Resources/freedos. Corresponding source:
   https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/distributions/1.4/ (packages\base\kernel.zip and freecom.zip carry
   their sources), https://github.com/FDOS/kernel and https://github.com/FDOS/freecom

@@ -5,3 +5,6 @@ o mboot.c32 comes from syslinux-4.07/com32/mboot
 MUFFIN: these binaries ship unchanged in Sources/MuffinCore/Resources. Corresponding source:
   https://www.kernel.org/pub/linux/utils/boot/syslinux/4.xx/syslinux-4.07.tar.xz
   https://www.kernel.org/pub/linux/utils/boot/syslinux/Testing/6.04/syslinux-6.04-pre1.tar.xz
+
+MUFFIN: Syslinux 5.00-6.04 come from Rufus' files server (pbatard/rufus-web, files/), as Rufus downloads them; see
+Sources/MuffinCore/Resources/bootloaders/README.MUFFIN.

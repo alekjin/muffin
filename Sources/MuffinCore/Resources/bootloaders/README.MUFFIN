@@ -1,0 +1,4 @@
+Boot loader files from https://github.com/pbatard/rufus-web (files/, commit fa01517), the files Rufus
+downloads from https://rufus.ie/files when an ISO needs a GRUB or Syslinux version Rufus does not embed.
+.sig files and .c32 modules left out; aliases.txt lists the symbolic links of that folder.
+syslinux-4.07/ldlinux.* come from Rufus res/syslinux (ldlinux_v4.*). Build/source notes: each readme.txt.

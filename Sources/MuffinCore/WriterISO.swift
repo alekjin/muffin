@@ -6,24 +6,73 @@ import Foundation
 /// for MBR, the BIOS boot loader the ISO uses (Syslinux or GRUB 2), as Rufus installs them.
 /// UEFI boot needs nothing extra: firmware starts /EFI/BOOT/BOOT*.EFI from the FAT32 volume.
 extension Writer {
-    /// BIOS boot loaders MUFFIN ships (Rufus' embedded ones). Syslinux 5+ and GRUB need an exact
-    /// version match with the ISO's modules; Rufus downloads other versions, MUFFIN doesn't.
-    static let embeddedSyslinuxV6 = (version: "6.04", extra: "/pre1")
-    static let embeddedGrub = "2.16"
+    /// BIOS boot loaders, picked like Rufus picks them: the ISO's GRUB modules or Syslinux .c32 files only
+    /// work with the same version of core.img / ldlinux.sys. MUFFIN bundles every version Rufus downloads
+    /// (Resources/bootloaders, from Rufus' files server) instead of downloading them.
+    enum BIOSLoader: Equatable {
+        case syslinux(sys: Data, bss: Data, version: String)
+        case grub(core: Data, version: String)
+    }
 
-    enum BIOSLoader: Equatable { case syslinux(v4: Bool), grub }
+    static var bootloaders: URL? { resource("uefi-ntfs", "img")?.deletingLastPathComponent().appendingPathComponent("bootloaders") }
+
+    /// `dir/file` in the bundled boot loaders, following the server's symbolic links (aliases.txt).
+    static func bootloaderFile(_ dir: String, _ file: String) -> Data? {
+        guard let root = bootloaders else { return nil }
+        var name = dir
+        if let aliases = try? String(contentsOf: root.appendingPathComponent("aliases.txt"), encoding: .utf8),
+           let target = aliases.split(separator: "\n").map({ $0.split(separator: " ") }).first(where: { $0.first.map(String.init) == dir })?.last {
+            name = String(target)
+        }
+        return FileManager.default.contents(atPath: root.appendingPathComponent(name).appendingPathComponent(file).path)
+    }
+
+    /// Rufus' sanitize_label(), for GRUB lookups.
+    static func sanitizeLabel(_ s: String) -> String {
+        var out = String(s.lowercased().map { ($0.isASCII && ($0.isLetter || $0.isNumber)) || $0 == "." ? $0 : "-" })
+        while out.contains("--") { out = out.replacingOccurrences(of: "--", with: "-") }
+        out = out.trimmingCharacters(in: CharacterSet(charactersIn: "-"))
+        for r in ["-i386", "-i686", "-amd64", "-x86-64", ".x86-64", "-x64", "-armhf", "-arm64", "-aarch64", "-32-bit", "-64-bit",
+                  "-32bit", "-64bit", "-intel", "-cd", "-dvd", "-standard", "-live", "-install", "-server", "-net", "-desktop",
+                  "-lts", "-studio", "-baseos", "-kde", "-xfce", "-lxde", "-gnome", "-mate", "-unstable", "-debug", "-release",
+                  "-final", "-stream", "-cinnamon", "-cinn", "-leap", "-tumbleweed", "-budgie", "-ws", "-iot", "-ostree", ".iso"] {
+            if let range = out.range(of: r) { out.removeSubrange(range) }
+        }
+        return out
+    }
+
+    /// Rufus' GRUB lookup name: version, "-nonstandard" (/boot/grub2), "-gdie", and the ISO label for 2.06.
+    static func grubLookup(_ info: ImageInfo) -> String? {
+        guard var v = info.grubVersion else { return nil }
+        let is206 = v == "2.06"
+        if info.grubNonstandard { v += "-nonstandard" }
+        if info.grubDebugIsEnabled { v += "-gdie" }
+        if is206, let label = ImageInfo.iso9660Label(info.url) ?? info.volumeLabel { v += "-" + label }
+        return sanitizeLabel(v)
+    }
 
     static func biosLoader(_ info: ImageInfo) throws -> BIOSLoader? {
         let advice = "Choose GPT (UEFI) or DD Image mode instead."
         if let v = info.syslinuxVersion {
-            if (Int(v.split(separator: ".").first ?? "") ?? 0) < 5 { return .syslinux(v4: true) }
-            if v == embeddedSyslinuxV6.version && info.syslinuxExtra == embeddedSyslinuxV6.extra { return .syslinux(v4: false) }
-            throw MuffinError("BIOS boot of this image needs Syslinux \(v)\(info.syslinuxExtra); MUFFIN includes 4.07 and "
-                              + "\(embeddedSyslinuxV6.version)\(embeddedSyslinuxV6.extra). \(advice)")
+            // Syslinux 4 and older: Rufus uses its own 4.07. 5+: the exact version, else the plain one.
+            let dirs = (Int(v.split(separator: ".").first ?? "") ?? 0) < 5
+                ? ["syslinux-4.07"] : ["syslinux-\(v)\(info.syslinuxExtra)", "syslinux-\(v)"]
+            for dir in dirs {
+                if let sys = bootloaderFile(dir, "ldlinux.sys"), let bss = bootloaderFile(dir, "ldlinux.bss") {
+                    return .syslinux(sys: sys, bss: bss, version: String(dir.dropFirst(9)))
+                }
+            }
+            throw MuffinError("BIOS boot of this image needs Syslinux \(v)\(info.syslinuxExtra), which MUFFIN doesn't have. \(advice)")
         }
-        if let g = info.grubVersion {
-            if g == embeddedGrub { return .grub }
-            throw MuffinError("BIOS boot of this image needs GRUB \(g); MUFFIN includes GRUB \(embeddedGrub). \(advice)")
+        if let wanted = grubLookup(info) {
+            // Like Rufus: cut the version at '-' or '.' from the end until a core.img exists ("2.12-1ubuntu7" -> "2.12").
+            var candidate = wanted
+            while !candidate.isEmpty {
+                if let core = bootloaderFile("grub-\(candidate)", "core.img") { return .grub(core: core, version: candidate) }
+                guard let cut = candidate.lastIndex(where: { $0 == "-" || $0 == "." }) else { break }
+                candidate = String(candidate[..<cut])
+            }
+            throw MuffinError("BIOS boot of this image needs GRUB \(info.grubVersion ?? wanted), which MUFFIN doesn't have. \(advice)")
         }
         return nil   // no BIOS loader on the ISO: the drive boots UEFI only
     }
@@ -104,16 +153,10 @@ extension Writer {
                 log("Created \(dir.isEmpty ? "" : dir + "/")syslinux.cfg")
             }
         }
-        var ldlinux: (sys: Data, bss: Data)? = nil
-        if case .syslinux(let v4) = bios {
-            guard let sys = Self.resource(v4 ? "ldlinux_v4" : "ldlinux_v6", "sys").flatMap({ FileManager.default.contents(atPath: $0.path) }),
-                  let bss = Self.resource(v4 ? "ldlinux_v4" : "ldlinux_v6", "bss").flatMap({ FileManager.default.contents(atPath: $0.path) }) else {
-                throw MuffinError("Syslinux resources missing")
-            }
+        if case .syslinux(let sys, _, _) = bios {
             var adv = [UInt8](repeating: 0, count: 1024)
             muffin_syslinux_adv(&adv)
             try (sys + Data(adv)).write(to: dest.appendingPathComponent("ldlinux.sys"))
-            ldlinux = (sys, bss)
         }
         sync()
         try diskutil("unmountDisk", "force", disk.id)
@@ -136,22 +179,19 @@ extension Writer {
             try Self.setMBRPartitionType(fd, blockSize: blockSize, index: 1, type: 0x83)
         }
         switch bios {
-        case .syslinux(let v4):
-            log("Installing Syslinux \(v4 ? "4.07" : "6.04")...")
-            let r = ldlinux!.sys.withUnsafeBytes { sys in
-                ldlinux!.bss.withUnsafeBytes { bss in
+        case .syslinux(let sys, let bss, let version):
+            log("Installing Syslinux \(version)...")
+            let r = sys.withUnsafeBytes { sysp in
+                bss.withUnsafeBytes { bssp in
                     muffin_syslinux_install(fd, UInt32(blockSize), UInt64(volume.offset),
-                                            sys.bindMemory(to: UInt8.self).baseAddress, UInt32(sys.count),
-                                            bss.bindMemory(to: UInt8.self).baseAddress, UInt32(bss.count),
+                                            sysp.bindMemory(to: UInt8.self).baseAddress, UInt32(sys.count),
+                                            bssp.bindMemory(to: UInt8.self).baseAddress, UInt32(bss.count),
                                             "/" + (info.syslinuxDir ?? ""))
                 }
             }
             guard r == 0 else { throw MuffinError("Could not install Syslinux (error \(r))") }
-        case .grub:
-            log("Writing BIOS boot code (GRUB \(Self.embeddedGrub))...")
-            guard let core = Self.resource("grub2-core", "img").flatMap({ FileManager.default.contents(atPath: $0.path) }) else {
-                throw MuffinError("GRUB core.img resource missing")
-            }
+        case .grub(let core, let version):
+            log("Writing BIOS boot code (GRUB \(version))...")
             let r = core.withUnsafeBytes {
                 muffin_write_grub2(fd, UInt32(blockSize), UInt64(volume.offset), $0.bindMemory(to: UInt8.self).baseAddress, UInt32(core.count))
             }

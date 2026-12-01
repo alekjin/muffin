@@ -85,9 +85,9 @@ func noticesText() -> String {
     • ms-sys (https://ms-sys.sourceforge.net/) by Henrik Carlqvist — GPL-2.0-or-later
     • ntfs-3g / mkntfs (https://github.com/tuxera/ntfs-3g) by Tuxera — LGPL-2.0-or-later / GPL-2.0-or-later
     • wimlib 1.14.5 (https://wimlib.net) by Eric Biggers — GPL-3.0-or-later / LGPL-3.0-or-later
-    • Syslinux 4.07 / 6.04 (https://www.syslinux.org) by H. Peter Anvin et al. — GPL-2.0-or-later
-    • GRUB 2.16 (https://www.gnu.org/software/grub/) — GPL-3.0-or-later
-    • FreeDOS 1.4 kernel and FreeCOM (https://www.freedos.org) — GPL-2.0-or-later
+    • Syslinux 4.07–6.04 (https://www.syslinux.org) by H. Peter Anvin et al. — GPL-2.0-or-later
+    • GRUB 2.00–2.16 core.img (https://www.gnu.org/software/grub/), as built for Rufus — GPL-3.0-or-later
+    • FreeDOS 1.4 kernel, FreeCOM, KEYB, DISPLAY, MODE, CPIDOS (https://www.freedos.org) — GPL-2.0-or-later
     • e2fsprogs libext2fs (https://e2fsprogs.sourceforge.net) by Theodore Ts'o et al. — LGPL-2.0
     """
 }

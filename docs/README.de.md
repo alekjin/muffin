@@ -33,7 +33,7 @@
 - **Offizieller Windows-ISO-Download**: Windows 11 26H2 & Windows 10 22H2 (`x64` / `arm64`) von Microsoft inkl. automatischer Sprachwahl, Wiederholung und Link-Kopie.
 - **DD-Rohmodus & komprimierte Images**: Direkte DD-Schreibvorgänge inkl. Streaming-Dekomprimierung für `.xz`, `.gz`, `.bz2` und `.zip`.
 - **Linux-ISO-Image-Modus & Persistenz**: Linux-ISOs als FAT32-Kopie schreiben (UEFI, bei MBR auch BIOS über das Syslinux/GRUB des ISOs), Boot-Konfiguration an das neue Label anpassen und für Ubuntu / Debian Live eine persistente ext3-Partition anlegen. Hybride ISOs lassen sich weiterhin im DD-Modus schreiben.
-- **FreeDOS**: Bootfähiges FreeDOS-Laufwerk (FAT32, MBR) wie in Rufus.
+- **FreeDOS**: Bootfähiges FreeDOS-Laufwerk (FAT32, MBR) wie in Rufus, mit Tastaturlayout und Codepage dieses Macs.
 - **Nicht-bootfähige Formatierung & Laufwerkstools**: **FAT32 / exFAT / NTFS / UDF / ext2 / ext3 / ext4** (`GPT` / `MBR`), Clustergröße für FAT32, exFAT, NTFS und ext, **Schnell- / vollständige Formatierung** (Nullen), **Defekte-Blöcke-Prüfung** (1, 2 oder 4 Durchläufe: `0x55`, `0xAA`, `0xFF`, `0x00`), **Laufwerk als `.img` sichern**, **Prüfsummen (`MD5`, `SHA-1`, `SHA-256`, `SHA-512`)** mit Vergleich und Kopie.
 - **38 UI-Sprachen & 2 Layouts**: Natives **Mac-Layout** und klassisches **Rufus-Layout**, RTL-Unterstützung und vollständige CLI.
 
@@ -69,5 +69,5 @@ swift test
 
 ## Unterschiede zu Rufus & Lizenz
 
-Nicht unterstützt: Windows To Go (benötigt `bcdboot.exe`) und reine Windows-Host-WUE-Optionen. BIOS-Boot im ISO-Image-Modus nur, wenn das ISO Syslinux 4.x / 6.04-pre1 oder GRUB 2.16 nutzt (MUFFIN lädt keine anderen Versionen nach); UEFI funktioniert immer.  
+Nicht unterstützt: Windows To Go (benötigt `bcdboot.exe`) und reine Windows-Host-WUE-Optionen. Für BIOS-Boot im ISO-Image-Modus bringt MUFFIN alle Syslinux- und GRUB-Versionen mit, die Rufus bei Bedarf herunterlädt (3,3 MB).  
 Lizenziert unter **GPL v3.0** ([LICENSE](../LICENSE)); Details unter [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) und [LICENSES](../LICENSES).

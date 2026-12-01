@@ -34,7 +34,7 @@
 - **공식 Microsoft Windows ISO 다운로드**: Windows 11 26H2 / Windows 10 22H2(`x64` / `arm64`) 카탈로그 조회, Mac 언어 자동 매칭, 재시도 및 24시간 유효 URL 복사 지원.
 - **DD 원시 기록 및 압축 이미지 스트리밍**: `.img`, `.iso`, `.dmg`뿐 아니라 `.xz`, `.gz`, `.bz2`, `.zip` 압축 이미지를 별도 임시 파일 없이 스트리밍 해제하며 DD 모드로 기록합니다.
 - **Linux ISO 이미지 모드 & 영구 파티션**: ISO를 FAT32로 복사해 기록(UEFI, MBR 선택 시 ISO의 Syslinux/GRUB으로 BIOS 부팅도 지원)하고, 새 볼륨 레이블에 맞게 부팅 설정을 고치며, Ubuntu / Debian Live용 ext3 영구 파티션을 만듭니다. 하이브리드 ISO는 계속 DD 모드로도 기록할 수 있습니다.
-- **FreeDOS**: Rufus와 같은 FreeDOS 부팅 드라이브(FAT32, MBR).
+- **FreeDOS**: Rufus와 같은 FreeDOS 부팅 드라이브(FAT32, MBR). 이 Mac의 키보드 배열과 코드 페이지를 사용합니다.
 - **부팅 불가 포맷 및 디스크 점검 도구**:
   - **FAT32 / exFAT / NTFS / UDF / ext2 / ext3 / ext4**(`GPT` / `MBR`) 포맷, FAT32 / exFAT / NTFS / ext 클러스터 크기 선택.
   - **빠른 포맷 / 전체 포맷**(0으로 채우기), **배드 블록 검사**(1 / 2 / 4회 `0x55`, `0xAA`, `0xFF`, `0x00` 쓰기·검증), **드라이브를 `.img`로 저장**, **체크섬 계산(`MD5`, `SHA-1`, `SHA-256`, `SHA-512`) + 예상 해시 일치 비교 및 복사**.
@@ -68,7 +68,7 @@ open build/MUFFIN.app
 swift test
 ```
 
-> 47개 단위·통합 테스트(`DownloadTests`, `HelperTests`, `IntegrationTests`, `LocalizationTests`, `UnattendTests`)는 실제 USB 없이 가상 `hdiutil` 스파스 디스크 이미지로 동작하며, Homebrew 없는 `PATH`에서도 모두 통과합니다.
+> 48개 단위·통합 테스트(`DownloadTests`, `HelperTests`, `IntegrationTests`, `LocalizationTests`, `UnattendTests`)는 실제 USB 없이 가상 `hdiutil` 스파스 디스크 이미지로 동작하며, Homebrew 없는 `PATH`에서도 모두 통과합니다.
 
 ---
 
@@ -111,7 +111,7 @@ build/MUFFIN.app/Contents/MacOS/muffin-cli --help
 | `.img` 백업 & 해시 계산/검증 | 지원 | 지원 |
 | 38개 다국어 UI + RTL + CLI | GUI 전용 | GUI (Mac/Rufus 레이아웃) + CLI |
 | 리눅스 ISO 이미지 모드(파일 복사, 레이블 보정) + 영구 파티션 | 지원 | 지원 |
-| ISO 이미지 모드 BIOS 부팅 (Syslinux / GRUB) | 지원 (맞는 버전 다운로드) | ISO가 Syslinux 4.x / 6.04-pre1 또는 GRUB 2.16일 때 지원 (UEFI는 항상) |
+| ISO 이미지 모드 BIOS 부팅 (ISO 버전에 맞는 Syslinux / GRUB) | 지원 (해당 버전 다운로드) | 지원 (Rufus가 제공하는 모든 버전 내장, 3.3 MB) |
 | Windows To Go | 지원 | 미지원 (`bcdboot.exe` 필요) |
 | Windows 호스트 전용 WUE 옵션 (현재 PC 설정 복사, 오프라인 레지스트리, 2023 인증서 교체) | 지원 | macOS에서 해당 없음 |
 

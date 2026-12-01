@@ -34,7 +34,7 @@
 - **Microsoft 公式 Windows ISO ダウンロード**: Windows 11 26H2 / Windows 10 22H2（`x64` / `arm64`）を macOS 言語自動一致・再試行・24 時間有効 URL コピー付きで取得可能。
 - **DD モード & 圧縮イメージ展開**: `.img` / `.iso` / `.dmg` に加え、`.xz`、`.gz`、`.bz2`、`.zip` をストリーミング展開しながら直接書き込みます。
 - **Linux 向け ISO イメージモード & 永続領域**: ISO を FAT32 にコピー（UEFI。MBR では ISO 内の Syslinux/GRUB で BIOS 起動も可能）、新しいボリュームラベルに合わせて起動設定を修正し、Ubuntu / Debian Live 用の ext3 永続パーティションも作成できます。ハイブリッド ISO は引き続き DD モードでも書き込めます。
-- **FreeDOS**: Rufus と同じ FreeDOS 起動ドライブ（FAT32、MBR）。
+- **FreeDOS**: Rufus と同じ FreeDOS 起動ドライブ（FAT32、MBR）。この Mac のキーボード配列とコードページを使います。
 - **非起動フォーマット & ディスク診断ツール**:
   - **FAT32 / exFAT / NTFS / UDF / ext2 / ext3 / ext4**（`GPT` / `MBR`）、FAT32・exFAT・NTFS・ext のクラスターサイズ選択。
   - **クイックフォーマット / フルフォーマット**（ゼロフィル）、**不良ブロック検査**（1 / 2 / 4 パス：`0x55`、`0xAA`、`0xFF`、`0x00`）、**`.img` へのバックアップ**、**ハッシュ計算（`MD5`、`SHA-1`、`SHA-256`、`SHA-512`）および一致検証・コピー**。
@@ -73,5 +73,5 @@ swift test
 
 ## Rufus との比較・ライセンス
 
-Windows の Rufus に比べ、Windows To Go（`bcdboot.exe` 必須）と Windows ホスト専用 WUE 設定は非対応です。ISO イメージモードでの BIOS 起動は、ISO が Syslinux 4.x / 6.04-pre1 または GRUB 2.16 を使う場合のみ対応します（MUFFIN は他のバージョンをダウンロードしません）。UEFI は常に対応します。
+Windows の Rufus に比べ、Windows To Go（`bcdboot.exe` 必須）と Windows ホスト専用 WUE 設定は非対応です。ISO イメージモードの BIOS 起動に必要な Syslinux・GRUB の各バージョン（Rufus が必要に応じてダウンロードするファイル、計 3.3 MB）はすべて MUFFIN に内蔵されています。
 ライセンスは **GPL v3.0**（[LICENSE](../LICENSE)）であり、詳細は [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) と [LICENSES](../LICENSES) を参照してください。

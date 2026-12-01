@@ -129,6 +129,9 @@ public struct ImageInfo: Sendable {
     public var syslinuxDir: String? = nil
     /// GRUB 2 for BIOS (from boot/grub/i386-pc/normal.mod), e.g. "2.14"
     public var grubVersion: String? = nil
+    /// GRUB under /boot/grub2 (openSUSE, Fedora) and Red Hat's grub_debug_is_enabled patch: Rufus' "-nonstandard", "-gdie"
+    public var grubNonstandard = false
+    public var grubDebugIsEnabled = false
     public var persistence: Persistence? = nil
 
     public init(url: URL, size: Int64, volumeLabel: String?, isWindows: Bool, hasBootmgr: Bool,
@@ -237,8 +240,12 @@ public struct ImageInfo: Sendable {
             }
             if info.syslinuxDir != nil { break }
         }
-        if let normal = mounted.find("boot/grub/i386-pc/normal.mod"), let data = FileManager.default.contents(atPath: normal.path) {
+        for (i, dir) in ["boot/grub/i386-pc", "boot/grub2/i386-pc"].enumerated() {
+            guard let normal = mounted.find(dir + "/normal.mod"), let data = FileManager.default.contents(atPath: normal.path) else { continue }
             info.grubVersion = grubVersion(in: data)
+            info.grubNonstandard = i > 0
+            info.grubDebugIsEnabled = data.range(of: Data("grub_debug_is_enabled".utf8)) != nil
+            break
         }
         if mounted.find("casper") != nil { info.persistence = .casper }
         else if mounted.find("live") != nil { info.persistence = .live }
