@@ -23,7 +23,11 @@ let package = Package(
                 cSettings: [.define("HAVE_CONFIG_H"), .define("BUILDING_WIMLIB"),
                             .headerSearchPath("."), .headerSearchPath("wimlib_include"),
                             .unsafeFlags(["-w"])]),
-        .target(name: "MuffinCore", dependencies: ["CMuffin", "CNTFS", "CWim"], resources: [.copy("Resources")]),
+        // libext2fs subset (LGPLv2) from Rufus' src/ext2fs + MUFFIN glue (GPLv3); see Sources/CExt2/README.MUFFIN
+        .target(name: "CExt2", exclude: ["COPYING.LIB", "README.MUFFIN"],
+                cSettings: [.define("HAVE_CONFIG_H"), .headerSearchPath("."), .headerSearchPath("ext2fs"),
+                            .unsafeFlags(["-w", "-UDEBUG"])]),
+        .target(name: "MuffinCore", dependencies: ["CMuffin", "CNTFS", "CWim", "CExt2"], resources: [.copy("Resources")]),
         .executableTarget(name: "muffin", dependencies: ["MuffinCore"]),
         // UI strings: Rufus' translations (res/loc/rufus.loc), see scripts/import-rufus-loc.py
         .executableTarget(name: "MuffinApp", dependencies: ["MuffinCore"], resources: [.process("Resources")]),

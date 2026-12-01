@@ -20,7 +20,7 @@ MSG_003 MSG_006 MSG_007 MSG_030 MSG_031 MSG_032 MSG_033 MSG_036 MSG_040 MSG_041 
 MSG_121 MSG_122 MSG_135 MSG_137 MSG_138 MSG_139 MSG_149 MSG_163 MSG_164 MSG_165 MSG_170 MSG_171 MSG_201 MSG_208 MSG_209 MSG_210
 MSG_211 MSG_212 MSG_216 MSG_222 MSG_228 MSG_229 MSG_231 MSG_238 MSG_241 MSG_261 MSG_271 MSG_272 MSG_273 MSG_274 MSG_279 MSG_280
 MSG_281 MSG_301 MSG_302 MSG_303 MSG_304 MSG_314 MSG_324 MSG_326 MSG_327 MSG_328 MSG_329 MSG_330 MSG_331 MSG_332 MSG_333 MSG_335
-MSG_323 MSG_346 MSG_347 MSG_921
+MSG_323 MSG_346 MSG_347 MSG_921 MSG_123 MSG_124 MSG_125 MSG_234 MSG_276 MSG_277
 """.split()
 
 # Rufus locale -> Apple .lproj name
@@ -81,7 +81,10 @@ def main():
             text = strings.get(i, english.get(i))
             if text is None:
                 sys.exit(f"missing {i} in en-US")
-            lines.append(f'"{i}" = "{convert(text)}";')
+            text = convert(text)
+            if i == "MSG_234":
+                text = text.replace("%d", "%@")  # pt-BR in Rufus 8337c3e has %d for the version string
+            lines.append(f'"{i}" = "{text}";')
         for key, tr in custom.items():
             text = tr.get(lproj, tr["en"])
             lines.append('"%s" = "%s";' % (key, text.replace('"', '\\"')))

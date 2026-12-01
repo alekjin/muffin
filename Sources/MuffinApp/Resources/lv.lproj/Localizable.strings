@@ -89,6 +89,12 @@
 "MSG_346" = "Ierobežot Windows tikai S režīmā (NESADERĪGS ar tiešsaistes konta apiešanu)";
 "MSG_347" = "Eksperta režīms";
 "MSG_921" = "Lejupielādē oficiālos Microsoft ISO failus";
+"MSG_123" = "Fiksētā apjoma sadaļa";
+"MSG_124" = "Nav sadaļas";
+"MSG_125" = "Fiksētās sadaļas apjoma izvēle uz USB nesēja. Ja nav fiksētās sadaļas ievadiet 0.";
+"MSG_234" = "Instalējas Syslinux %@...";
+"MSG_276" = "Ierakstīt %@ režīmā (Ieteicams)";
+"MSG_277" = "Ierakstīt %@ režīmā";
 "MUFFIN_NO_DRIVE" = "USB disks nav atrasts. Pievienojiet to.";
 "MUFFIN_DROP" = "Nometiet šeit ISO vai diska attēlu";
 "MUFFIN_EJECT" = "Izstumt";

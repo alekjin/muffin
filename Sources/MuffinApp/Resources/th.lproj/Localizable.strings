@@ -89,6 +89,12 @@
 "MSG_346" = "จำกัด Windows ให้อยู่ใน S-Mode (ไม่รองรับการยกเลิกการบังคับใช้บัญชี Microsoft)";
 "MSG_347" = "โหมดผู้เชี่ยวชาญ";
 "MSG_921" = "ดาวน์โหลดไฟล์ ISO ของ Microsoft Windows จากเว็บไซต์ทางการของ Microsoft";
+"MSG_123" = "ขนาดของ Persistent partition";
+"MSG_124" = "ไม่มี Persistent";
+"MSG_125" = "ตั้งค่าขนาดของพาร์ติชันสำหรับ Live USB media (ตั้งขนาดเป็น 0 เพื่อปิดการทำงานของ persistent partition)";
+"MSG_234" = "กำลังติดตั้ง Syslinux %@...";
+"MSG_276" = "เขียนในโหมด %@ (แนะนำ)";
+"MSG_277" = "เขียนในโหมด %@";
 "MUFFIN_NO_DRIVE" = "ไม่พบไดรฟ์ USB กรุณาเสียบไดรฟ์";
 "MUFFIN_DROP" = "วางไฟล์ ISO หรืออิมเมจดิสก์ที่นี่";
 "MUFFIN_EJECT" = "นำออก";

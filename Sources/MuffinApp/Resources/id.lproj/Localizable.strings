@@ -89,6 +89,12 @@
 "MSG_346" = "Batasi Windows menjadi S-Mode (TIDAK KOMPATIBEL dengan bypass akun online)";
 "MSG_347" = "Mode Expert";
 "MSG_921" = "Unduh ISO Microsoft Windows resmi";
+"MSG_123" = "Ukuran partisi persisten";
+"MSG_124" = "Tanpa persisten";
+"MSG_125" = "Atur ukuran partisi persisten untuk media USB live. Mengatur ukuran ke 0 akan menonaktifkan partisi persisten.";
+"MSG_234" = "Menginstal Syslinux %@...";
+"MSG_276" = "Tulis dalam mode %@ (Disarankan)";
+"MSG_277" = "Tulis dalam mode %@";
 "MUFFIN_NO_DRIVE" = "Tidak ada drive USB. Colokkan satu.";
 "MUFFIN_DROP" = "Letakkan ISO atau image disk di sini";
 "MUFFIN_EJECT" = "Keluarkan";

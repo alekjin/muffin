@@ -89,6 +89,12 @@
 "MSG_346" = "Windows beperken tot S-Modus (NIET COMPATIBEL met omzeiling voor online account)";
 "MSG_347" = "Expert-modus";
 "MSG_921" = "Officiële Microsoft Windows retail ISO's downloaden";
+"MSG_123" = "Grootte van persistente partitie";
+"MSG_124" = "Geen persistentie";
+"MSG_125" = "De grootte van de persistente partitie instellen voor live USB-media. De grootte op 0 instellen schakelt de persistente partitie uit.";
+"MSG_234" = "Syslinux %@ installeren...";
+"MSG_276" = "Schrijven in %@-modus (aanbevolen)";
+"MSG_277" = "Schrijven in %@-modus";
 "MUFFIN_NO_DRIVE" = "Geen USB-station gevonden. Sluit er een aan.";
 "MUFFIN_DROP" = "Sleep een ISO- of schijfkopie hierheen";
 "MUFFIN_EJECT" = "Verwijder";

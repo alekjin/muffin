@@ -89,6 +89,12 @@
 "MSG_346" = "Windows'u S-Mode ile Kısıtlayın (çevrimiçi hesap atlamayla UYUMSUZ)";
 "MSG_347" = "Uzman Modu";
 "MSG_921" = "Resmi Microsoft Windows Retail ISO'larını indirin";
+"MSG_123" = "Kalıcı disk bölümü boyutu";
+"MSG_124" = "Kalıcı bölüm yok";
+"MSG_125" = "Canlı USB ortamı için kalıcı disk bölümünün boyutunu ayarlayın. Boyutu 0 olarak ayarlamak, kalıcı bölümü devre dışı bırakır.";
+"MSG_234" = "Syslinux %@ Yükleniyor...";
+"MSG_276" = "%@ modunda yazdır (Önerilen)";
+"MSG_277" = "%@ modunda yazdır";
 "MUFFIN_NO_DRIVE" = "USB sürücü bulunamadı. Bir tane takın.";
 "MUFFIN_DROP" = "ISO veya disk görüntüsünü buraya bırakın";
 "MUFFIN_EJECT" = "Çıkar";

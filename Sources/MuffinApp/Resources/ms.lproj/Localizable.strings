@@ -89,6 +89,12 @@
 "MSG_346" = "Sekat Windows ke S-Mode (TIDAK SERASI dengan pintasan akaun dalam talian)";
 "MSG_347" = "Mod Pakar";
 "MSG_921" = "Muat turun rasmi ISO runcit Microsoft Windows";
+"MSG_123" = "Saiz pemetakan berterusan (persistence partition)";
+"MSG_124" = "Tidak berterusan";
+"MSG_125" = "Mengeset saiz pemetakan berterusan (persistent partition) untuk media 'live USB'. Setkan saiz kepada 0 untuk melumpuhkan pemetakan berterusan.";
+"MSG_234" = "Memasang Syslinux %@...";
+"MSG_276" = "Menulis dalam mod %@ (Digalakkan)";
+"MSG_277" = "Menulis dalam mod %@";
 "MUFFIN_NO_DRIVE" = "Tiada pemacu USB ditemui. Sila pasangkan.";
 "MUFFIN_DROP" = "Lepaskan ISO atau imej cakera di sini";
 "MUFFIN_EJECT" = "Keluarkan";

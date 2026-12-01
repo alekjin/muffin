@@ -89,6 +89,12 @@
 "MSG_346" = "Begræns Windows til S-Mode (Inkompatibel med Online bruger bypass)";
 "MSG_347" = "Ekspert Tilstand";
 "MSG_921" = "Hent officielle Microsoft Windows detail ISOer";
+"MSG_123" = "Vedvarende partition størrelse";
+"MSG_124" = "Ingen partition";
+"MSG_125" = "Indstil størrelsen for den vedvarende partition til live USB media. Ved at vælge størrelsen 0 slår man den vedvarende partition fra.";
+"MSG_234" = "Installerer Syslinux %@...";
+"MSG_276" = "Skriv som %@ (Anbefalet)";
+"MSG_277" = "Skriv som %@";
 "MUFFIN_NO_DRIVE" = "Intet USB-drev fundet. Tilslut et.";
 "MUFFIN_DROP" = "Slip en ISO- eller diskaftryksfil her";
 "MUFFIN_EJECT" = "Skub ud";

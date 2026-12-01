@@ -27,6 +27,7 @@ struct RufusLayout: View {
                         Picker("", selection: $m.boot) {
                             Text(m.image.map { $0.lastPathComponent } ?? L("MSG_281", L("MSG_280"))).tag(BootSelection.image)
                             Text(L("MSG_279")).tag(BootSelection.nonBootable)
+                            Text("FreeDOS").tag(BootSelection.freeDOS)
                         }.labelsHidden()
                         iconButton("number", L("MSG_272")) { m.computeHashes() }
                             .disabled(m.image == nil || m.boot != .image)
@@ -49,12 +50,18 @@ struct RufusLayout: View {
                         }.labelsHidden().disabled(true)
                     }
                 }
+                if m.canUseISOMode {
+                    field(L("IDS_IMAGE_OPTION_TXT")) { imageModePicker(m).labelsHidden() }
+                    if m.isISOMode && m.info?.persistence != nil {
+                        field(L("MSG_123")) { persistenceSlider(m) }
+                    }
+                }
                 HStack(alignment: .top, spacing: 12) {
                     field(L("IDS_PARTITION_TYPE_TXT")) {
                         Picker("", selection: $m.scheme) {
                             Text("GPT").tag(WriteOptions.Scheme.gpt)
                             Text("MBR").tag(WriteOptions.Scheme.mbr)
-                        }.labelsHidden().disabled(m.isDD)
+                        }.labelsHidden().disabled(m.isDD || m.boot == .freeDOS)
                     }
                     field(L("IDS_TARGET_SYSTEM_TXT")) {
                         Picker("", selection: .constant(0)) {
@@ -81,25 +88,16 @@ struct RufusLayout: View {
                                 Text(L("MSG_030", "FAT32")).tag(WindowsFileSystem.fat32)
                                 Text("NTFS").tag(WindowsFileSystem.ntfs)
                             }.labelsHidden()
+                        } else if m.boot == .image {
+                            Picker("", selection: .constant(0)) {
+                                Text(m.isDD ? "—" : L("MSG_030", "FAT32")).tag(0)
+                            }.labelsHidden().disabled(true)
                         } else {
-                            Picker("", selection: $m.fileSystem) {
-                                Text(L("MSG_030", "FAT32")).tag(Writer.FileSystem.fat32)
-                                if m.boot == .nonBootable {
-                                    Text("exFAT").tag(Writer.FileSystem.exfat)
-                                    Text("NTFS").tag(Writer.FileSystem.ntfs)
-                                }
-                            }.labelsHidden().disabled(m.boot != .nonBootable)
+                            fileSystemPicker(m, title: "").labelsHidden()
                         }
                     }
                     field(L("IDS_CLUSTER_SIZE_TXT")) {
-                        Picker("", selection: Binding(
-                            get: { m.isNTFSActive ? m.clusterSize : 0 },
-                            set: { m.clusterSize = $0 }
-                        )) {
-                            ForEach(Model.clusterSizes, id: \.self) { size in
-                                Text(size == 0 ? L("MSG_030", "Auto") : "\(size / 1024) KB").tag(size)
-                            }
-                        }.labelsHidden().disabled(!m.isNTFSActive)
+                        clusterSizePicker(m, title: "").labelsHidden()
                     }
                 }
                 DisclosureGroup(L(showAdvancedFormat ? "MSG_122" : "MSG_121", L("MSG_120")), isExpanded: $showAdvancedFormat) {

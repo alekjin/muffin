@@ -89,6 +89,12 @@
 "MSG_346" = "Ograniči Windows na S-Mode (NEKOMPATIBILNO s mrežnim zaobilaženjem računa)";
 "MSG_347" = "Stručnog načina rada";
 "MSG_921" = "Preuzimanje službenih ISO-ova za maloprodaju sustava Microsoft Windows";
+"MSG_123" = "Veličina trajne particije";
+"MSG_124" = "Bez trajne particije";
+"MSG_125" = "Zadaj veličinu trajne particije za \"live\" USB medij. Ako je zadana veličina 0, isključuje se trajna particija.";
+"MSG_234" = "Instaliram Syslinux %@...";
+"MSG_276" = "Metodom %@ (Preporučeno)";
+"MSG_277" = "Metodom %@";
 "MUFFIN_NO_DRIVE" = "USB pogon nije pronađen. Priključite ga.";
 "MUFFIN_DROP" = "Ispustite ISO ili sliku diska ovdje";
 "MUFFIN_EJECT" = "Izbaci";

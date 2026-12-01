@@ -89,6 +89,12 @@
 "MSG_346" = "Obmedziť systém Windows s režimom S (NEKOMPATIBILNÝ s obídením konta online)";
 "MSG_347" = "Expertný režim";
 "MSG_921" = "Stiahnite si oficiálne ISO pre Microsoft Windows";
+"MSG_123" = "Trvalá veľkosť partície";
+"MSG_124" = "Bez partície";
+"MSG_125" = "Nastavte veľkosť trvalej partície pre Live USB médium. Nastavením hodnoty na 0 zakážete trvalú partíciu.";
+"MSG_234" = "Inštaluje sa Syslinux %@...";
+"MSG_276" = "Zápis v režime %@ (odporúčané)";
+"MSG_277" = "Zápis v režime %@";
 "MUFFIN_NO_DRIVE" = "Nenašiel sa žiadny USB disk. Pripojte ho.";
 "MUFFIN_DROP" = "Pretiahnite sem ISO alebo obraz disku";
 "MUFFIN_EJECT" = "Vysunúť";

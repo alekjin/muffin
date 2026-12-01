@@ -89,6 +89,12 @@
 "MSG_346" = "Begrens Windows til S-modus (INKOMPATIBEL med nettkontoomgåelse)";
 "MSG_347" = "Ekspertmodus";
 "MSG_921" = "Last ned offisielle Windows-ISO-er";
+"MSG_123" = "Vedvarende partisjonsstørrelse";
+"MSG_124" = "Ingen varighet";
+"MSG_125" = "Sett størrelsen på den vedvarende partisjonen for »Live USB»-media. Å sette størrelsen til 0 deaktiverer den vedvarende partisjonen.";
+"MSG_234" = "Installerer Syslinux %@...";
+"MSG_276" = "Skriv i %@-modus (anbefalt)";
+"MSG_277" = "Skriv i %@-modus";
 "MUFFIN_NO_DRIVE" = "Ingen USB-stasjon funnet. Koble til en.";
 "MUFFIN_DROP" = "Slipp en ISO- eller diskavbildning her";
 "MUFFIN_EJECT" = "Løs ut";

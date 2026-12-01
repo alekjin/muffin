@@ -89,6 +89,12 @@
 "MSG_346" = "Apriboti Windows iki S-režimo (NESUDERINAMA su internetinės paskyros apėjimu)";
 "MSG_347" = "Eksperto režimas";
 "MSG_921" = "Atsisiųskite oficialius Microsoft Windows mažmeninės prekybos ISO";
+"MSG_123" = "Išliekamojo skaidinio dydis";
+"MSG_124" = "Be išlikimo";
+"MSG_125" = "Nustatykite išliekamojo skaidinio dydį gyvai USB laikmenai. Nustačius 0 dydį, išliekamasis skaidinys išjungiamas.";
+"MSG_234" = "Įdiegiama Syslinux %@...";
+"MSG_276" = "Įrašyti %@ režimu (rekomenduojama)";
+"MSG_277" = "Įrašyti %@ režimu";
 "MUFFIN_NO_DRIVE" = "USB diskas nerastas. Prijunkite jį.";
 "MUFFIN_DROP" = "Numeskite čia ISO arba disko atvaizdą";
 "MUFFIN_EJECT" = "Išstumti";

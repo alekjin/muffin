@@ -33,9 +33,15 @@ enum UIAudit {
         m.boot = .nonBootable
         guard check(m.canStart, "canStart should be true in nonBootable mode") else { return 1 }
         m.fileSystem = .ntfs
-        guard check(m.isNTFSActive, "isNTFSActive should be true for nonBootable NTFS") else { return 1 }
+        guard check(m.clusterChoices.count > 1, "NTFS should offer cluster sizes") else { return 1 }
+        m.fileSystem = .udf
+        guard check(m.clusterChoices == [0], "UDF has no cluster size choice") else { return 1 }
+        m.fileSystem = .ext4
+        guard check(m.clusterChoices.contains(1024), "ext4 block sizes missing") else { return 1 }
+        m.boot = .freeDOS
+        guard check(m.scheme == .mbr && m.fileSystem == .fat32 && m.canStart, "FreeDOS should force FAT32/MBR") else { return 1 }
+        m.scheme = .gpt
         m.fileSystem = .fat32
-        guard check(!m.isNTFSActive, "isNTFSActive should be false for nonBootable FAT32") else { return 1 }
 
         // Windows ISO loaded
         let winISO = URL(fileURLWithPath: "/tmp/Win11_26H2_Korean_x64.iso")
@@ -53,7 +59,7 @@ enum UIAudit {
         // FS label sync
         m.windowsFS = .ntfs
         m.syncLabelForFileSystem()
-        guard check(m.isNTFSActive, "isNTFSActive should be true for Windows NTFS") else { return 1 }
+        guard check(m.clusterChoices.count > 1, "Windows NTFS should offer cluster sizes") else { return 1 }
         m.windowsFS = .fat32
         m.syncLabelForFileSystem()
         guard check(m.label.count <= 11, "FAT32 label not clamped: \(m.label)") else { return 1 }
@@ -134,7 +140,36 @@ enum UIAudit {
         render(HashSheet(m: m), to: out.appendingPathComponent("sheet-hash-en.png"))
         render(LogSheet(m: m), to: out.appendingPathComponent("sheet-log-en.png"))
 
-        print("UI audit passed; rendered 10 snapshots to \(out.path)")
+        // Linux hybrid ISO: DD recommended, ISO mode with persistence on request
+        var linuxInfo = ImageInfo(url: URL(fileURLWithPath: "/tmp/ubuntu-26.04.1-desktop-amd64.iso"), size: 6_482_409_472,
+                                  volumeLabel: "Ubuntu 26.04.1 LTS amd64", isWindows: false, hasBootmgr: false, efiArchs: ["x64"],
+                                  installImage: nil, largestFile: 3_432_136_704, isHybrid: true, compressedFormat: nil)
+        linuxInfo.isISO9660 = true
+        linuxInfo.grubVersion = "2.14"
+        linuxInfo.persistence = .casper
+        let lx = Model()
+        lx.disks = [sampleDisk]
+        lx.diskID = sampleDisk.id
+        lx.image = linuxInfo.url
+        lx.info = linuxInfo
+        lx.label = "UBUNTU_26_0"
+        guard check(lx.canUseISOMode && lx.isDD, "hybrid Linux ISO should default to DD") else { return 1 }
+        lx.isoMode = true
+        lx.persistence = 4 * 1024 * 1024 * 1024
+        guard check(lx.isISOMode && !lx.isDD && lx.targetSystem == L("MSG_032"), "ISO mode state invalid") else { return 1 }
+        UserDefaults.standard.set("ko", forKey: languageKey)
+        render(MacLayout(m: lx).environment(\.layoutDirection, .leftToRight), to: out.appendingPathComponent("mac-linux-ko.png"))
+        UserDefaults.standard.set("en", forKey: languageKey)
+        render(RufusLayout(m: lx).environment(\.layoutDirection, .leftToRight), to: out.appendingPathComponent("rufus-linux-en.png"))
+        let fdos = Model()
+        fdos.disks = [sampleDisk]
+        fdos.diskID = sampleDisk.id
+        fdos.boot = .freeDOS
+        render(MacLayout(m: fdos).environment(\.layoutDirection, .leftToRight), to: out.appendingPathComponent("mac-freedos-en.png"))
+        nbModel.fileSystem = .ext4
+        render(RufusLayout(m: nbModel).environment(\.layoutDirection, .leftToRight), to: out.appendingPathComponent("rufus-ext4-en.png"))
+
+        print("UI audit passed; rendered 14 snapshots to \(out.path)")
         return 0
     }
 

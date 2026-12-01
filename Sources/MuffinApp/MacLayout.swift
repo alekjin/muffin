@@ -16,7 +16,8 @@ struct MacLayout: View {
                 driveSection
                 imageSection
                 if m.isWindows { windowsSection }
-                if m.boot == .nonBootable { formatSection }
+                if m.canUseISOMode { linuxSection }
+                if m.boot != .image { formatSection }
                 advancedSection
             }
             .formStyle(.grouped)
@@ -55,6 +56,7 @@ struct MacLayout: View {
             Picker("", selection: $m.boot) {
                 Text(L("MSG_280")).tag(BootSelection.image)
                 Text(L("MSG_279")).tag(BootSelection.nonBootable)
+                Text("FreeDOS").tag(BootSelection.freeDOS)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -108,7 +110,9 @@ struct MacLayout: View {
         var out: [String] = []
         if let c = info.compressedFormat { out.append(c.rawValue) }
         if !info.efiArchs.isEmpty { out.append("UEFI") }
-        if info.hasBootmgr { out.append("BIOS") }
+        if info.hasBootmgr || info.syslinuxVersion != nil || info.grubVersion != nil { out.append("BIOS") }
+        if let s = info.syslinuxVersion { out.append("Syslinux \(s)") }
+        if let g = info.grubVersion { out.append("GRUB \(g)") }
         if info.needsWimSplit { out.append(">4 GB") }
         return out
     }
@@ -141,32 +145,25 @@ struct MacLayout: View {
         }
     }
 
-    // MARK: Non-bootable Format Options
+    // MARK: 3b. Linux & co: ISO or DD Image mode, persistence
 
-    private var formatSection: some View {
-        Section(L("IDS_FORMAT_OPTIONS_TXT")) {
-            Picker(L("IDS_FILE_SYSTEM_TXT"), selection: $m.fileSystem) {
-                Text(L("MSG_030", "FAT32")).tag(Writer.FileSystem.fat32)
-                Text("exFAT").tag(Writer.FileSystem.exfat)
-                Text("NTFS").tag(Writer.FileSystem.ntfs)
-            }
-            TextField(L("IDS_LABEL_TXT"), text: $m.label)
-            if m.fileSystem == .ntfs {
-                clusterSizePicker
+    private var linuxSection: some View {
+        Section(L("IDS_IMAGE_OPTION_TXT")) {
+            imageModePicker(m).pickerStyle(.radioGroup).labelsHidden()
+            if m.isISOMode && m.info?.persistence != nil {
+                LabeledContent(L("MSG_123")) { persistenceSlider(m) }
             }
         }
     }
 
-    private var clusterSizePicker: some View {
-        Picker(L("IDS_CLUSTER_SIZE_TXT"), selection: Binding(
-            get: { m.isNTFSActive ? m.clusterSize : 0 },
-            set: { m.clusterSize = $0 }
-        )) {
-            ForEach(Model.clusterSizes, id: \.self) { size in
-                Text(size == 0 ? L("MSG_030", "Auto") : "\(size / 1024) KB").tag(size)
-            }
+    // MARK: Non-bootable / FreeDOS Format Options
+
+    private var formatSection: some View {
+        Section(L("IDS_FORMAT_OPTIONS_TXT")) {
+            fileSystemPicker(m)
+            TextField(L("IDS_LABEL_TXT"), text: $m.label)
+            if m.clusterChoices.count > 1 { clusterSizePicker(m) }
         }
-        .disabled(!m.isNTFSActive)
     }
 
     // MARK: Advanced (Rufus' "advanced drive properties" and "format options")
@@ -178,7 +175,7 @@ struct MacLayout: View {
                     Text("GPT").tag(WriteOptions.Scheme.gpt)
                     Text("MBR").tag(WriteOptions.Scheme.mbr)
                 }
-                .disabled(m.isDD)
+                .disabled(m.isDD || m.boot == .freeDOS)
                 .help(L("MSG_163"))
                 LabeledContent(L("IDS_TARGET_SYSTEM_TXT"), value: m.targetSystem)
                 Toggle(L("IDC_LIST_USB_HDD"), isOn: $m.listUSBHardDrives)
@@ -192,7 +189,7 @@ struct MacLayout: View {
                         Text("NTFS").tag(WindowsFileSystem.ntfs)
                     }
                     .onChange(of: m.windowsFS) { _ in m.syncLabelForFileSystem() }
-                    clusterSizePicker
+                    clusterSizePicker(m)
                 }
                 if m.boot == .image && !m.isDD {
                     TextField(L("IDS_LABEL_TXT"), text: $m.label)

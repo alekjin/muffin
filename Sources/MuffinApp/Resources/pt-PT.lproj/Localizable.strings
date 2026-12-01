@@ -89,6 +89,12 @@
 "MSG_346" = "Restringir o Windows ao modo S (INCOMPATÍVEL com o ignorar da conta online)";
 "MSG_347" = "Modo avançado";
 "MSG_921" = "Descarregar ISOs oficiais do Microsoft Windows Retail";
+"MSG_123" = "Tamanho da partição persistente";
+"MSG_124" = "Nenhuma";
+"MSG_125" = "Defina o tamanho da partição persistente para a unidade USB. Definir o tamanho como 0 desabilita a partição persistente.";
+"MSG_234" = "A instalar Syslinux %@...";
+"MSG_276" = "Escrever no modo %@ (Recomendado)";
+"MSG_277" = "Escrever no modo %@";
 "MUFFIN_NO_DRIVE" = "Nenhuma pen USB encontrada. Ligue uma.";
 "MUFFIN_DROP" = "Largue aqui uma imagem ISO ou de disco";
 "MUFFIN_EJECT" = "Ejetar";

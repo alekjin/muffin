@@ -89,6 +89,12 @@
 "MSG_346" = "Windows korlátozása S módra (NEM KOMPATIBILIS az online Microsoft-fiók követelmény eltávolításával)";
 "MSG_347" = "Szakértő mód";
 "MSG_921" = "Hivatalos Microsoft Windows kiskereskedelmi ISO képfájlok letöltése";
+"MSG_123" = "Tartós partíció mérete";
+"MSG_124" = "Kikapcsolva";
+"MSG_125" = "Állítsd be a tartós partíció méretét a Live USB adathordozóhoz. A méret 0-ra állításával letiltod a tartós partíciót.";
+"MSG_234" = "Syslinux %@ telepítése...";
+"MSG_276" = "Írás %@ módban (Ajánlott)";
+"MSG_277" = "Írás %@ módban";
 "MUFFIN_NO_DRIVE" = "Nem található USB-meghajtó. Csatlakoztasson egyet.";
 "MUFFIN_DROP" = "Húzzon ide egy ISO- vagy lemezképet";
 "MUFFIN_EJECT" = "Kiadás";

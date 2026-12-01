@@ -8,7 +8,7 @@ Usage:
   muffin list [--all]                      List removable drives (--all: include external HDD/SSD)
   muffin inspect <image>                   Show what MUFFIN detects in an image
   muffin write <image> <diskN> [options]   Make a bootable drive (ERASES diskN)
-  muffin format <diskN> [options]          Format a drive as non-bootable FAT32, exFAT or NTFS (ERASES diskN)
+  muffin format <diskN> [options]          Format a drive, non-bootable or FreeDOS (ERASES diskN)
   muffin check <diskN> [options]           Check a drive for bad blocks (ERASES diskN)
   muffin save <diskN> <output.img>         Save a drive to a raw disk image
   muffin hash <image>                      Compute MD5, SHA-1, SHA-256 and SHA-512 checksums
@@ -16,9 +16,12 @@ Usage:
   muffin download [download options]       Download an official Windows ISO from Microsoft
 
 Write options:
-  --dd                    Raw copy (default for non-Windows and .xz/.gz/.bz2/.zip images)
+  --dd                    DD Image mode: raw copy (default for hybrid ISOs, disk and compressed images)
+  --iso                   ISO Image mode for Linux & co: FAT32 + the ISO's files (UEFI; with mbr also
+                          BIOS via the ISO's Syslinux/GRUB when MUFFIN has that version)
   --windows               Format + copy files (default for Windows ISOs)
-  --scheme gpt|mbr        Partition scheme for Windows mode (default gpt; mbr adds BIOS boot)
+  --persistence SIZE      ISO Image mode: add a Linux persistent partition, e.g. 4G (Ubuntu, Debian Live)
+  --scheme gpt|mbr        Partition scheme for Windows/ISO mode (default gpt; mbr adds BIOS boot)
   --fs fat32|ntfs         File system for Windows mode (default fat32: splits install.wim;
                           ntfs: no split, adds a UEFI:NTFS partition like Rufus)
   --cluster-size N        NTFS cluster size in bytes (4096, 8192, 16384, 32768, 65536)
@@ -28,9 +31,11 @@ Write options:
   --yes                   Don't ask for confirmation
 
 Format options:
-  --fs fat32|exfat|ntfs   File system (default fat32)
+  --fs NAME               fat32 (default), exfat, ntfs, udf, ext2, ext3 or ext4
   --scheme gpt|mbr        Partition scheme (default gpt)
-  --cluster-size N        NTFS cluster size in bytes (4096..65536)
+  --cluster-size N        Cluster/block size in bytes (fat32 4096..32768, exfat/ntfs 4096..65536,
+                          ext 1024..4096)
+  --freedos               Make the drive boot FreeDOS (FAT32, MBR)
   --full-format           Zero-fill the drive before formatting
   --bad-blocks 1|2|4      Check drive for bad blocks before formatting (1, 2 or 4 passes)
   --label NAME            Volume label (default MUFFIN)
@@ -97,6 +102,15 @@ func parseClusterSize(_ raw: String?) -> Int {
         fail("--cluster-size must be a power of 2 between 512 and 65536")
     }
     return n
+}
+/// "4G", "512M", "1.5G" or plain bytes.
+func parseSize(_ raw: String) -> Int64 {
+    let units: [Character: Double] = ["K": 1024, "M": 1_048_576, "G": 1_073_741_824, "T": 1_099_511_627_776]
+    var text = raw.uppercased()
+    if text.hasSuffix("B") && text.count > 1 && units[text.dropLast().last!] != nil { text.removeLast() }
+    let unit = text.last.flatMap { units[$0] } ?? 1
+    guard let n = Double(unit == 1 ? text : String(text.dropLast())), n > 0 else { fail("invalid size '\(raw)'") }
+    return Int64(n * unit)
 }
 func rejectUnknownFlags() {
     if let bad = args.first(where: { $0.hasPrefix("-") }) {
@@ -237,9 +251,11 @@ do {
         print(u.xml(), terminator: "")
 
     case "write":
-        let dd = flag("--dd"), windows = flag("--windows"), yes = flag("--yes"), virtual = flag("--allow-virtual")
+        let dd = flag("--dd"), windows = flag("--windows"), isoMode = flag("--iso")
+        let yes = flag("--yes"), virtual = flag("--allow-virtual")
         let fullFormat = flag("--full-format")
-        if dd && windows { fail("cannot use both --dd and --windows") }
+        if [dd, windows, isoMode].filter({ $0 }).count > 1 { fail("use only one of --dd, --iso and --windows") }
+        let persistence = value("--persistence").map(parseSize) ?? 0
         let scheme = value("--scheme")
         let fs = value("--fs")
         let label = value("--label")
@@ -251,7 +267,8 @@ do {
         let image = URL(fileURLWithPath: args[0])
         let info = try ImageInfo.inspect(image)
         print(info.summary)
-        var options = WriteOptions(mode: dd ? .dd : windows ? .windows : info.recommendedMode)
+        var options = WriteOptions(mode: dd ? .dd : windows ? .windows : isoMode ? .iso : info.recommendedMode)
+        options.persistenceSize = persistence
         if let scheme {
             guard let s = WriteOptions.Scheme(rawValue: scheme.lowercased()) else { fail("--scheme must be gpt or mbr") }
             options.scheme = s
@@ -267,6 +284,8 @@ do {
         options.unattend = unattend
         options.allowVirtual = virtual
         if options.mode == .windows && !info.isWindows { fail("not a Windows image; use --dd") }
+        if options.mode == .iso && !info.supportsISOMode { fail("this image can't be written in ISO Image mode; use --dd") }
+        if persistence > 0 && options.mode != .iso { fail("--persistence needs ISO Image mode (--iso)") }
         if unattend != nil && options.mode != .windows { fail("Windows options need Windows mode") }
         let disk = try Disk.validateTarget(args[1], allowVirtual: virtual)
         if !yes { confirm(disk) }
@@ -279,21 +298,22 @@ do {
 
     case "format":
         let yes = flag("--yes"), virtual = flag("--allow-virtual"), fullFormat = flag("--full-format")
+        let freeDOS = flag("--freedos")
         let fsRaw = value("--fs") ?? "fat32"
-        let schemeRaw = value("--scheme") ?? "gpt"
+        let schemeRaw = value("--scheme") ?? (freeDOS ? "mbr" : "gpt")
         let label = value("--label") ?? "MUFFIN"
         let clusterSize = parseClusterSize(value("--cluster-size"))
         let badBlocks = value("--bad-blocks").map { parsePasses(Optional($0), flag: "--bad-blocks", defaultValue: 0) } ?? 0
         rejectUnknownFlags()
-        guard args.count == 1 else { fail("usage: muffin format <diskN> [--fs fat32|exfat|ntfs] [--scheme gpt|mbr] [--label NAME] [--yes]") }
-        let fs: Writer.FileSystem
-        switch fsRaw.lowercased() {
-        case "fat32": fs = .fat32
-        case "exfat": fs = .exfat
-        case "ntfs":  fs = .ntfs
-        default: fail("--fs must be fat32, exfat or ntfs")
+        guard args.count == 1 else { fail("usage: muffin format <diskN> [--fs NAME] [--scheme gpt|mbr] [--label NAME] [--freedos] [--yes]") }
+        guard let fs = Writer.FileSystem.allCases.first(where: { $0.rawValue.lowercased() == fsRaw.lowercased() }) else {
+            fail("--fs must be fat32, exfat, ntfs, udf, ext2, ext3 or ext4")
         }
         guard let scheme = WriteOptions.Scheme(rawValue: schemeRaw.lowercased()) else { fail("--scheme must be gpt or mbr") }
+        if clusterSize != 0 && !fs.clusterSizes.contains(clusterSize) {
+            fail("--cluster-size for \(fs.rawValue) must be one of \(fs.clusterSizes.dropFirst().map(String.init).joined(separator: ", "))")
+        }
+        if freeDOS && (fs != .fat32 || scheme != .mbr) { fail("--freedos needs --fs fat32 and --scheme mbr") }
         let disk = try Disk.validateTarget(args[0], allowVirtual: virtual)
         if !yes { confirm(disk) }
         let printer = ProgressPrinter()
@@ -301,7 +321,7 @@ do {
         let sig = installSIGINT { cancelled.value = true }
         defer { sig.cancel(); printer.finish() }
         try Writer.format(disk.id, fileSystem: fs, label: label, scheme: scheme,
-                          clusterSize: clusterSize, quickFormat: !fullFormat, badBlocksPasses: badBlocks,
+                          clusterSize: clusterSize, quickFormat: !fullFormat, badBlocksPasses: badBlocks, freeDOS: freeDOS,
                           allowVirtual: virtual, cancelled: { cancelled.value },
                           log: { printer.log($0) }, progress: { printer.update($0) })
 

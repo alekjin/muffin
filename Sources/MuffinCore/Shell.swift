@@ -7,11 +7,13 @@ public struct MuffinError: Error, CustomStringConvertible, LocalizedError {
 }
 
 /// Run a command, return stdout. Throws with stderr on non-zero exit.
+/// `stdin`: a descriptor the tool reads as /dev/fd/0 (e.g. a device opened with admin rights).
 @discardableResult
-func sh(_ executable: String, _ arguments: [String]) throws -> String {
+func sh(_ executable: String, _ arguments: [String], stdin: Int32? = nil) throws -> String {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: executable)
     process.arguments = arguments
+    if let stdin { process.standardInput = FileHandle(fileDescriptor: stdin, closeOnDealloc: false) }
     let out = Pipe(), err = Pipe()
     process.standardOutput = out
     process.standardError = err

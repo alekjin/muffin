@@ -89,6 +89,12 @@
 "MSG_346" = "Restringir Windows ao modo S (INCOMPATÍVEL com remoção de exigência de conta online)";
 "MSG_347" = "Modo Especialista";
 "MSG_921" = "Baixar ISOs oficiais do Microsoft Windows";
+"MSG_123" = "Tamanho da partição persistente";
+"MSG_124" = "Sem persistência";
+"MSG_125" = "Defina o tamanho da partição persistente para mídia USB ativa. Definir o tamanho como 0 desativa a partição persistente.";
+"MSG_234" = "Instalando Syslinux %@...";
+"MSG_276" = "Gravar no modo %@ (Recomendado)";
+"MSG_277" = "Gravar no modo %@";
 "MUFFIN_NO_DRIVE" = "Nenhum pendrive encontrado. Conecte um.";
 "MUFFIN_DROP" = "Solte aqui uma imagem ISO ou de disco";
 "MUFFIN_EJECT" = "Ejetar";

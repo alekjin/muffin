@@ -89,6 +89,12 @@
 "MSG_346" = "Ogranicz system Windows do trybu S (NIEZGODNY z obejściem konta online)";
 "MSG_347" = "Tryb eksperta";
 "MSG_921" = "Pobierz oficjalny obraz ISO systemu Microsoft Windows";
+"MSG_123" = "Rozmiar trwałej partycji";
+"MSG_124" = "Brak trwałości";
+"MSG_125" = "Ustaw rozmiar stałej partycji dla nośnika live USB. Ustawienie rozmiaru na 0 wyłącza trwałą partycję.";
+"MSG_234" = "Instalowanie Syslinux %@...";
+"MSG_276" = "Zapisz w trybie %@ (zalecane)";
+"MSG_277" = "Zapisz w trybie %@";
 "MUFFIN_NO_DRIVE" = "Nie znaleziono napędu USB. Podłącz go.";
 "MUFFIN_DROP" = "Upuść tutaj obraz ISO lub dysku";
 "MUFFIN_EJECT" = "Wysuń";

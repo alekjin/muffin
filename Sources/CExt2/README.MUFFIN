@@ -1,0 +1,3 @@
+libext2fs subset from e2fsprogs, as vendored in Rufus (src/ext2fs, commit 8337c3e). LGPLv2 (COPYING.LIB).
+Changes for MUFFIN: Rufus' Windows nt_io.c removed; ext2fs/config.h rewritten for macOS.
+cext2.c (GPLv3+) adds an fd/offset I/O manager and the format sequence of Rufus' FormatExtFs(), plus ext4 features.

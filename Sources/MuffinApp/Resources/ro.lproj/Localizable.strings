@@ -89,6 +89,12 @@
 "MSG_346" = "Restricționează Windows la S-Mode (INCOMPATIBIL cu bypass-ul pentru un cont online)";
 "MSG_347" = "Mod expert";
 "MSG_921" = "Descarcă un Microsoft Windows ISO oficial de vânzare";
+"MSG_123" = "Dimensiune partiție persistentă";
+"MSG_124" = "Fără persistență";
+"MSG_125" = "Setați dimensiunea partiției persistente pentru dispozitivul USB live. Setarea mărimii la 0 va dezactiva partiția persistentă.";
+"MSG_234" = "Se instalează Syslinux %@...";
+"MSG_276" = "Scriere în modul %@ (Recomandat)";
+"MSG_277" = "Scriere în modul %@";
 "MUFFIN_NO_DRIVE" = "Nu s-a găsit nicio unitate USB. Conectați una.";
 "MUFFIN_DROP" = "Plasați aici o imagine ISO sau de disc";
 "MUFFIN_EJECT" = "Scoate";

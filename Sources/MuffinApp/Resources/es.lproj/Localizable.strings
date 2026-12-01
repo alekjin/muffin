@@ -89,6 +89,12 @@
 "MSG_346" = "Restringir Windows al Modo S (INCOMPATIBLE con la omisión de cuenta en línea)";
 "MSG_347" = "Modo experto";
 "MSG_921" = "Descargue los ISO oficiales de Microsoft Windows";
+"MSG_123" = "Tamaño de partición persistente";
+"MSG_124" = "No persistente";
+"MSG_125" = "Establece el tamaño de la partición persistente para el medio USB autoarrancable. Estableciendo un valor 0 deshabilita la partición persistente.";
+"MSG_234" = "Instalando Syslinux %@...";
+"MSG_276" = "Escribir en modo %@ (Recomendado)";
+"MSG_277" = "Escribir en modo %@";
 "MUFFIN_NO_DRIVE" = "No se encontró ninguna unidad USB. Conecte una.";
 "MUFFIN_DROP" = "Suelte aquí una imagen ISO o de disco";
 "MUFFIN_EJECT" = "Expulsar";

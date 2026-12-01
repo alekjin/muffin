@@ -22,7 +22,7 @@
 
 ---
 
-## 核心特性 (v1.0.0)
+## 核心特性 (v1.1.0)
 
 - **零外部依赖，脱离 Homebrew 运行**：内置静态链接的 `wimlib 1.14.5`（`CWim`）与 `ntfs-3g`（`CNTFS`），无需 `brew install wimlib` 或额外工具即可在纯净 macOS 上运行全部功能。
 - **Universal macOS 应用**：基于 SwiftUI + `DiskArbitration` + `authopen` 构建（同时支持 `x86_64` 与 `arm64`，macOS 13+）。GUI 不以 root 权限启动，仅在打开原始块设备写入时请求管理员授权。
@@ -32,7 +32,9 @@
 - **Windows 用户体验（`unattend.xml` + WinPE）**：支持绕过 TPM 2.0 / 安全启动 / 4 GiB+ 内存检查、跳过微软账号要求、预建本地账户、禁用隐私数据收集、禁用内置磁盘联机（`SanPolicy=4`）、禁用自动 BitLocker、QoL 优化、S-Mode、`SkuSiPolicy.p7b` 及无人值守安装。
 - **官方 Windows ISO 下载**：内置 Microsoft 目录下载流程，支持 Windows 11 26H2 与 Windows 10 22H2（`x64` / `arm64`），自动匹配系统语言并支持重试与复制 24 小时直链。
 - **DD 原始写入与压缩镜像流式解压**：支持直接 DD 写入 `.img` / `.iso` / `.dmg`，并可流式解压写入 `.xz`、`.gz`、`.bz2`、`.zip` 镜像。
-- **非引导格式化与磁盘工具**：支持 **FAT32 / exFAT / NTFS**（`GPT` / `MBR`）、NTFS 簇大小选择（`4096`–`65536`）、**快速格式化 / 完全格式化**（填零）、**坏块检测**（1 / 2 / 4 轮读写校验：`0x55`、`0xAA`、`0xFF`、`0x00`）、**导出驱动器为 `.img`**，以及 **校验和计算（`MD5`、`SHA-1`、`SHA-256`、`SHA-512`）与哈希比对**。
+- **Linux ISO 镜像模式与持久化**：将 ISO 复制到 FAT32（UEFI；选择 MBR 时还可通过 ISO 自带的 Syslinux/GRUB 支持 BIOS），按新卷标修正引导配置，并可为 Ubuntu / Debian Live 创建 ext3 持久化分区。混合 ISO 仍可使用 DD 模式写入。
+- **FreeDOS**：与 Rufus 相同的 FreeDOS 启动盘（FAT32，MBR）。
+- **非引导格式化与磁盘工具**：支持 **FAT32 / exFAT / NTFS / UDF / ext2 / ext3 / ext4**（`GPT` / `MBR`）、FAT32、exFAT、NTFS 与 ext 簇大小选择、**快速格式化 / 完全格式化**（填零）、**坏块检测**（1 / 2 / 4 轮读写校验：`0x55`、`0xAA`、`0xFF`、`0x00`）、**导出驱动器为 `.img`**，以及 **校验和计算（`MD5`、`SHA-1`、`SHA-256`、`SHA-512`）与哈希比对**。
 - **38 种界面语言与双布局**：支持原生 **Mac 布局** 与经典 **Rufus 布局**，包含 RTL 语言支持与完整命令行工具。
 
 ---
@@ -41,7 +43,7 @@
 
 - **系统要求**：macOS 13.0 (Ventura) 或更高版本（Apple Silicon 与 Intel 通用），**无外部依赖**。
 
-**下载：** 从 [Releases](https://github.com/alekjin/muffin/releases/latest) 获取 `MUFFIN-1.0.0.zip`，解压后将 `MUFFIN.app` 移到“应用程序”。此 App 未经公证，首次启动会被 macOS 阻止：前往 系统设置 → 隐私与安全性 → **仍要打开**，或运行 `xattr -dr com.apple.quarantine /Applications/MUFFIN.app`。
+**下载：** 从 [Releases](https://github.com/alekjin/muffin/releases/latest) 获取 `MUFFIN-1.1.0.zip`，解压后将 `MUFFIN.app` 移到“应用程序”。此 App 未经公证，首次启动会被 macOS 阻止：前往 系统设置 → 隐私与安全性 → **仍要打开**，或运行 `xattr -dr com.apple.quarantine /Applications/MUFFIN.app`。
 
 从源码构建：
 
@@ -58,7 +60,7 @@ swift test
 - `muffin list [--all]` — 列出可移动磁盘
 - `muffin inspect <image>` — 检测镜像格式、系统信息与压缩类型
 - `muffin write <image> <diskN> [options]` — 制作启动盘或 DD 写入（`--dd`, `--windows`, `--scheme`, `--fs`, `--cluster-size`, `--full-format`, `--bad-blocks`, `--label`, `--yes`）
-- `muffin format <diskN> [options]` — 格式化为非引导 FAT32 / exFAT / NTFS
+- `muffin format <diskN> [options]` — 格式化为 FAT32 / exFAT / NTFS / UDF / ext2–4，或 FreeDOS（`--freedos`）
 - `muffin check <diskN> [--passes 1|2|4] [--yes]` — 执行坏块检测
 - `muffin save <diskN> <output.img>` — 将磁盘保存为 `.img`
 - `muffin hash <image>` — 计算 `MD5` / `SHA-1` / `SHA-256` / `SHA-512`
@@ -67,5 +69,5 @@ swift test
 
 ## 与 Rufus 的差异说明及许可证
 
-暂不支持 Windows To Go（依赖 Windows `bcdboot.exe`）、Syslinux/GRUB ISO 文件模式与 Linux 持久化分区（Linux/树莓派镜像使用 DD 模式）、`UDF`/`ext2`/`ext3`/`ext4`/`FreeDOS` 格式、非 NTFS 簇大小手动选择，以及仅限 Windows 主机的离线设置选项。  
+暂不支持 Windows To Go（依赖 Windows `bcdboot.exe`）以及仅限 Windows 主机的离线设置选项。ISO 镜像模式下的 BIOS 启动仅在 ISO 使用 Syslinux 4.x / 6.04-pre1 或 GRUB 2.16 时可用（MUFFIN 不会下载其他版本）；UEFI 始终可用。  
 本项目采用 **GPL v3.0** 协议（[LICENSE](../LICENSE)），第三方组件许可请参阅 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) 与 [LICENSES](../LICENSES)。

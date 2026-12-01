@@ -89,6 +89,12 @@
 "MSG_346" = "Restrict Windows to S-Mode (INCOMPATIBLE with online account bypass)";
 "MSG_347" = "Expert Mode";
 "MSG_921" = "Download official Microsoft Windows retail ISOs";
+"MSG_123" = "Persistent partition size";
+"MSG_124" = "No persistence";
+"MSG_125" = "Set the size of the persistent partition for live USB media. Setting the size to 0 disables the persistent partition.";
+"MSG_234" = "Installing Syslinux %@...";
+"MSG_276" = "Write in %@ mode (Recommended)";
+"MSG_277" = "Write in %@ mode";
 "MUFFIN_NO_DRIVE" = "No USB drive found. Plug one in.";
 "MUFFIN_DROP" = "Drop an ISO or disk image here";
 "MUFFIN_EJECT" = "Eject";

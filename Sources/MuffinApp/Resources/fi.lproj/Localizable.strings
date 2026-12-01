@@ -89,6 +89,12 @@
 "MSG_346" = "Rajoita Windows käyttämään S Mode -tilaa (EI YHTEENSOPIVA verkkotilin ohituksen kanssa)";
 "MSG_347" = "Asiantuntijatila";
 "MSG_921" = "Lataa virallisia Microsoft Windowsin jälleenmyyntiversion ISO-levykuvia";
+"MSG_123" = "Pysyvän osion koko";
+"MSG_124" = "Ei pysyvää osiota";
+"MSG_125" = "Aseta pysyvän osion koko 'live USB' -tietovälineitä varten. Koon asettaminen arvoon 0 poistaa pysyvän osion käytöstä.";
+"MSG_234" = "Asennetaan Syslinux %@...";
+"MSG_276" = "Kirjoita %@na (Suositellaan)";
+"MSG_277" = "Kirjoita %@na";
 "MUFFIN_NO_DRIVE" = "USB-asemaa ei löytynyt. Liitä asema.";
 "MUFFIN_DROP" = "Pudota ISO- tai levykuva tähän";
 "MUFFIN_EJECT" = "Poista";

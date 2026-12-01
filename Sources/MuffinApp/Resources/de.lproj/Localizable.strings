@@ -89,6 +89,12 @@
 "MSG_346" = "Windows im S-Modus (nicht kompatibel mit Online Konto-Umgehung)";
 "MSG_347" = "Expertenmodus";
 "MSG_921" = "Offizielle Microsoft Windows-ISOs herunterladen";
+"MSG_123" = "Größe der persistenten Partition";
+"MSG_124" = "Keine Persistenz";
+"MSG_125" = "Größe der persistenten Partition des Live-USB-Systems. Eine Größe von 0 deaktiviert die Persistenz.";
+"MSG_234" = "Installiere Syslinux %@...";
+"MSG_276" = "Im %@-Modus schreiben (empfohlen)";
+"MSG_277" = "Im %@-Modus schreiben";
 "MUFFIN_NO_DRIVE" = "Kein USB-Laufwerk gefunden. Bitte anschließen.";
 "MUFFIN_DROP" = "ISO- oder Datenträgerabbild hier ablegen";
 "MUFFIN_EJECT" = "Auswerfen";

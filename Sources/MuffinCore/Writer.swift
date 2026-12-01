@@ -1,3 +1,4 @@
+import CExt2
 import CMuffin
 import CNTFS
 import Foundation
@@ -24,6 +25,8 @@ public struct WriteOptions: Sendable {
     public var quickFormat: Bool = true
     /// Number of bad-block check passes before writing (0 = skip, 1, 2, or 4).
     public var badBlocksPasses: Int = 0
+    /// ISO Image mode: size in bytes of the Linux persistent partition (0 = none).
+    public var persistenceSize: Int64 = 0
 
     public init(mode: WriteMode) { self.mode = mode }
 }
@@ -81,6 +84,7 @@ public final class Writer: @unchecked Sendable {
         switch options.mode {
         case .dd: try writeRaw(disk)
         case .windows: try options.windowsFileSystem == .ntfs ? writeWindowsNTFS(disk) : writeWindows(disk)
+        case .iso: try writeISO(disk)
         }
         progress(1)
         log("Done.")
@@ -277,12 +281,14 @@ public final class Writer: @unchecked Sendable {
 
     struct Entry { let url: URL; let relative: String; let size: Int64; let isDirectory: Bool }
 
+    /// Files and directories under `root`. Symbolic links (Rock Ridge, e.g. Ubuntu's `ubuntu -> .`)
+    /// are skipped: FAT32 can't store them and the files they point to are copied anyway.
     static func listFiles(_ root: URL) throws -> [Entry] {
-        let keys: [URLResourceKey] = [.fileSizeKey, .isDirectoryKey]
+        let keys: [URLResourceKey] = [.fileSizeKey, .isDirectoryKey, .isSymbolicLinkKey]
         guard let e = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys) else { return [] }
         let base = root.standardizedFileURL.path
         return e.compactMap { item in
-            guard let url = item as? URL, let v = try? url.resourceValues(forKeys: Set(keys)) else { return nil }
+            guard let url = item as? URL, let v = try? url.resourceValues(forKeys: Set(keys)), v.isSymbolicLink != true else { return nil }
             let rel = String(url.standardizedFileURL.path.dropFirst(base.count + 1))
             return Entry(url: url, relative: rel, size: Int64(v.fileSize ?? 0), isDirectory: v.isDirectory ?? false)
         }
@@ -380,21 +386,56 @@ public final class Writer: @unchecked Sendable {
     // MARK: Non bootable format / save drive (Rufus "Non bootable" and the save-to-image button)
 
     public enum FileSystem: String, CaseIterable, Sendable {
-        case fat32 = "FAT32", exfat = "ExFAT", ntfs = "NTFS"
-        var diskutilName: String {
+        case fat32 = "FAT32", exfat = "ExFAT", ntfs = "NTFS", udf = "UDF", ext2 = "ext2", ext3 = "ext3", ext4 = "ext4"
+
+        public var isExt: Bool { self == .ext2 || self == .ext3 || self == .ext4 }
+        /// Cluster (block) sizes this file system can be formatted with; 0 = default.
+        public var clusterSizes: [Int] {
             switch self {
-            case .fat32: return "FAT32"
-            case .exfat: return "ExFAT"
-            case .ntfs: return "FAT32"
+            case .fat32: return [0, 4096, 8192, 16384, 32768]
+            case .exfat, .ntfs: return [0, 4096, 8192, 16384, 32768, 65536]
+            case .ext2, .ext3, .ext4: return [0, 1024, 2048, 4096]
+            case .udf: return [0]
+            }
+        }
+        /// MBR partition type, like Windows/Rufus use.
+        var mbrType: UInt8 {
+            switch self {
+            case .fat32: return 0x0C
+            case .exfat, .ntfs, .udf: return 0x07
+            case .ext2, .ext3, .ext4: return 0x83
+            }
+        }
+        func label(_ s: String) -> String {
+            switch self {
+            case .fat32: return fatLabel(s)
+            case .exfat: return exfatLabel(s)
+            case .ntfs, .udf: return ntfsLabel(s)
+            case .ext2, .ext3, .ext4: return extLabel(s)
             }
         }
     }
 
+    /// ext volume labels: up to 16 bytes, no control chars, non-empty.
+    public static func extLabel(_ s: String) -> String {
+        var out = ""
+        for c in ntfsLabel(s) where out.utf8.count + String(c).utf8.count <= 16 { out.append(c) }
+        out = out.trimmingCharacters(in: .whitespaces)
+        return out.isEmpty ? "MUFFIN" : out
+    }
+
+    /// Non bootable format (or FreeDOS, Rufus' other boot selection) of a whole drive.
     public static func format(_ target: String, fileSystem: FileSystem, label: String, scheme: WriteOptions.Scheme,
-                              clusterSize: Int = 0, quickFormat: Bool = true, badBlocksPasses: Int = 0,
+                              clusterSize: Int = 0, quickFormat: Bool = true, badBlocksPasses: Int = 0, freeDOS: Bool = false,
                               allowVirtual: Bool = false, cancelled: () -> Bool = { false },
                               log: (String) -> Void = { print($0) }, progress: (Double) -> Void = { _ in }) throws {
         let disk = try Disk.validateTarget(target, allowVirtual: allowVirtual)
+        guard clusterSize == 0 || fileSystem.clusterSizes.contains(clusterSize) else {
+            throw MuffinError("\(fileSystem.rawValue) does not support a \(clusterSize)-byte cluster size")
+        }
+        if freeDOS && (fileSystem != .fat32 || scheme != .mbr) {
+            throw MuffinError("FreeDOS needs FAT32 and MBR")
+        }
         if badBlocksPasses > 0 {
             let bad = try DiskCheck.checkBadBlocks(disk.id, passes: badBlocksPasses, allowVirtual: allowVirtual,
                                                    cancelled: cancelled, log: log, progress: progress)
@@ -405,41 +446,106 @@ public final class Writer: @unchecked Sendable {
         if !quickFormat {
             try DiskCheck.zeroDevice(disk, cancelled: cancelled, log: log, progress: progress)
         }
-        let name: String
-        switch fileSystem {
-        case .fat32: name = fatLabel(label)
-        case .exfat: name = exfatLabel(label)
-        case .ntfs:  name = ntfsLabel(label)
-        }
+        let name = fileSystem.label(label)
         log("Formatting \(disk.label) as \(fileSystem.rawValue) '\(name)' (\(scheme.rawValue.uppercased()))...")
         try diskutil("unmountDisk", "force", disk.id)
         let schemeName = scheme == .gpt ? "GPT" : "MBR"
-        if fileSystem == .ntfs {
+        if (fileSystem == .fat32 || fileSystem == .exfat) && clusterSize == 0 {
+            // diskutil formats these natively.
+            try diskutil("eraseDisk", fileSystem == .fat32 ? "FAT32" : "ExFAT", name, schemeName, disk.id)
+        } else {
+            // Partition with a placeholder file system, then replace it.
             let placeholder = disk.size < 64 * 1024 * 1024 ? "ExFAT" : "FAT32"
             try diskutil("eraseDisk", placeholder, "MUFFIN", schemeName, disk.id)
-            let parts = try partitions(disk)
-            let targetPart = (scheme == .gpt ? parts.first(where: { $0.content != "EFI" }) : parts.first) ?? parts.last
-            guard let main = targetPart else {
-                throw MuffinError("No data partition found on \(disk.id) after partitioning")
-            }
+            let main = try dataPartition(disk, scheme: scheme)
             try diskutil("unmountDisk", "force", disk.id)
-            let fd = try openDevice(disk.rawPath, flags: O_RDWR, log: log)
-            defer { close(fd) }
-            let blockSize = max(disk.blockSize, 512)
-            guard cntfs_mkntfs(fd, UInt64(main.offset), UInt64(main.size), UInt32(blockSize),
-                               UInt32(max(clusterSize, 0)), name, UInt64(main.offset / Int64(blockSize))) == 0 else {
-                throw MuffinError("mkntfs failed")
-            }
+            try formatPartition(disk, main, fileSystem: fileSystem, label: name, clusterSize: clusterSize, log: log)
             if scheme == .mbr {
-                try setMBRPartitionType(fd, blockSize: blockSize, index: 0, type: 0x07)
+                let fd = try openDevice(disk.rawPath, flags: O_RDWR, log: log)
+                defer { close(fd) }
+                try setMBRPartitionType(fd, blockSize: max(disk.blockSize, 512), index: 0, type: fileSystem.mbrType)
             }
-            fsync(fd)
-            _ = try? diskutil("mountDisk", disk.id)
-        } else {
-            try diskutil("eraseDisk", fileSystem.diskutilName, name, schemeName, disk.id)
         }
+        if freeDOS {
+            try installFreeDOS(disk, log: log)
+        }
+        _ = try? diskutil("mountDisk", disk.id)
         progress(1)
         log("Done.")
+    }
+
+    /// The partition MUFFIN formats: the first non-ESP one (diskutil adds an ESP to GPT disks of ~1 GB+).
+    static func dataPartition(_ disk: Disk, scheme: WriteOptions.Scheme) throws -> Part {
+        let parts = try partitions(disk)
+        guard let main = (scheme == .gpt ? parts.first(where: { $0.content != "EFI" }) : parts.first) ?? parts.last else {
+            throw MuffinError("No data partition found on \(disk.id) after partitioning")
+        }
+        return main
+    }
+
+    /// Put `fileSystem` on partition `part` of an unmounted disk.
+    static func formatPartition(_ disk: Disk, _ part: Part, fileSystem: FileSystem, label: String, clusterSize: Int,
+                                persistenceConf: Bool = false, log: (String) -> Void) throws {
+        let blockSize = max(disk.blockSize, 512)
+        switch fileSystem {
+        case .ntfs:
+            let fd = try openDevice(disk.rawPath, flags: O_RDWR, log: log)
+            defer { close(fd) }
+            guard cntfs_mkntfs(fd, UInt64(part.offset), UInt64(part.size), UInt32(blockSize),
+                               UInt32(clusterSize), label, UInt64(part.offset / Int64(blockSize))) == 0 else {
+                throw MuffinError("mkntfs failed")
+            }
+            fsync(fd)
+        case .ext2, .ext3, .ext4:
+            let fd = try openDevice(disk.rawPath, flags: O_RDWR, log: log)
+            defer { close(fd) }
+            var err = [CChar](repeating: 0, count: 256)
+            let version: Int32 = fileSystem == .ext2 ? 2 : fileSystem == .ext3 ? 3 : 4
+            let r = cext2_format(fd, UInt64(part.offset), UInt64(part.size), UInt32(blockSize), UInt32(clusterSize),
+                                 version, label, persistenceConf ? 1 : 0, &err, Int32(err.count))
+            guard r == 0 else { throw MuffinError("Could not format \(fileSystem.rawValue): \(String(cString: err))") }
+            fsync(fd)
+        case .fat32, .exfat, .udf:
+            // macOS' own newfs tools, run on the partition we opened (with admin rights if needed): /dev/fd/0.
+            let fd = try openDevice("/dev/r\(part.id)", flags: O_RDWR, log: log)
+            defer { close(fd) }
+            let sectors = String(max(clusterSize / blockSize, 1))
+            let tool: String, args: [String]
+            switch fileSystem {
+            case .fat32: (tool, args) = ("/sbin/newfs_msdos", ["-F", "32"] + (clusterSize > 0 ? ["-c", sectors] : []) + ["-v", label])
+            case .exfat: (tool, args) = ("/sbin/newfs_exfat", (clusterSize > 0 ? ["-c", sectors] : []) + ["-v", label])
+            default:
+                // The old placeholder's boot sector would make macOS keep probing it as FAT.
+                let zero = [UInt8](repeating: 0, count: 1024 * 1024)
+                guard pwrite(fd, zero, zero.count, 0) == zero.count else { throw MuffinError("Could not clear \(part.id)") }
+                (tool, args) = ("/sbin/newfs_udf", ["-v", label])
+            }
+            try sh(tool, args + ["/dev/fd/0"], stdin: fd)
+        }
+    }
+
+    /// Rufus' FreeDOS boot selection: BIOS boot code and the kernel + shell on the FAT32 volume.
+    static func installFreeDOS(_ disk: Disk, log: (String) -> Void) throws {
+        log("Writing BIOS boot code (FreeDOS)...")
+        let main = try dataPartition(disk, scheme: .mbr)
+        try diskutil("unmountDisk", "force", disk.id)
+        let fd = try openDevice(disk.rawPath, flags: O_RDWR, log: log)
+        let r = mssys_write_freedos_boot(fd, UInt32(max(disk.blockSize, 512)), UInt64(main.offset))
+        fsync(fd)
+        close(fd)
+        guard r == 0 else { throw MuffinError("Could not write FreeDOS boot records (ms-sys error \(r))") }
+        try diskutil("mount", main.id)
+        let volume = try dataVolume(disk, label: "")
+        log("Copying FreeDOS files...")
+        for file in ["KERNEL.SYS", "COMMAND.COM"] {
+            guard let src = resource(file.components(separatedBy: ".")[0], file.components(separatedBy: ".")[1]) else {
+                throw MuffinError("\(file) resource missing")
+            }
+            try FileManager.default.copyItem(at: src, to: URL(fileURLWithPath: volume.mountPoint).appendingPathComponent(file))
+        }
+        // Like Rufus: with an AUTOEXEC.BAT, FreeCOM doesn't stop to ask for the date and time.
+        try Data("@ECHO OFF\r\n".utf8).write(to: URL(fileURLWithPath: volume.mountPoint).appendingPathComponent("AUTOEXEC.BAT"))
+        sync()
     }
 
     /// Copy the whole drive to a raw image file.

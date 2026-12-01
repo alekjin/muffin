@@ -89,6 +89,12 @@
 "MSG_346" = "Begränsa Windows till S-läge (INKOMPATIBEL med förbikoppling av onlinekonto)";
 "MSG_347" = "Expertläge";
 "MSG_921" = "Ladda ner officiella Microsoft Windows ISO-filer";
+"MSG_123" = "Bestående partitionsstorlek";
+"MSG_124" = "Ej bestående";
+"MSG_125" = "Ställ in den bestående partitionens storlek för live USB-media. Om du ställer in storleken till 0 inaktiveras den bestående partitionen.";
+"MSG_234" = "Installerar Syslinux %@...";
+"MSG_276" = "Skriv i läge %@ (Rekommenderas)";
+"MSG_277" = "Skriv i läge %@";
 "MUFFIN_NO_DRIVE" = "Ingen USB-enhet hittades. Anslut en.";
 "MUFFIN_DROP" = "Släpp en ISO- eller diskavbild här";
 "MUFFIN_EJECT" = "Mata ut";

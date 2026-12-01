@@ -14,6 +14,12 @@ with GPLv3 and their full texts are in [LICENSES/](LICENSES).
 | [ntfs-3g](https://github.com/tuxera/ntfs-3g): libntfs-3g | `76c5f3d` | LGPL-2.0-or-later | `Sources/CNTFS/lib`, `Sources/CNTFS/ntfs-3g` | `unix_io.c`: `fd:N[:OFFSET]` devices, sector-aligned bounce I/O. See `Sources/CNTFS/README.MUFFIN` |
 | [ntfs-3g](https://github.com/tuxera/ntfs-3g): mkntfs (ntfsprogs) | `76c5f3d` | GPL-2.0-or-later | `Sources/CNTFS/progs` | `main` renamed; globals reset after each run |
 | [wimlib](https://wimlib.net) by Eric Biggers | 1.14.5 | GPL-3.0-or-later / LGPL-3.0-or-later | `Sources/CWim` | Built in-process without FUSE/NTFS-3G; `cwim.c` wrapper; `thread_create` renamed. See `Sources/CWim/README.MUFFIN` |
+| [Syslinux](https://www.syslinux.org) `libfat` + `libinstaller` by H. Peter Anvin et al., as modified in Rufus | from Rufus `8337c3e` (`src/syslinux`) | GPL-2.0-or-later | `Sources/CMuffin/syslinux` | `_mm_malloc` replaced with `posix_memalign` |
+| Syslinux boot loader (`ldlinux_v4.sys/.bss`, `ldlinux_v6.sys/.bss`) | 4.07, 6.04-pre1, from Rufus `8337c3e` (`res/syslinux`) | GPL-2.0-or-later | `Sources/MuffinCore/Resources/` (binaries) | Unchanged. **Source:** [third_party/syslinux](third_party/syslinux/readme.txt) |
+| [GRUB](https://www.gnu.org/software/grub/) `core.img` for BIOS | 2.16, from Rufus `8337c3e` (`res/grub2`) | GPL-3.0-or-later | `Sources/MuffinCore/Resources/grub2-core.img` | Unchanged. **Source:** [third_party/grub2](third_party/grub2/readme.txt) |
+| [FreeDOS](https://www.freedos.org) kernel (`KERNEL.SYS`) and FreeCOM (`COMMAND.COM`) | FreeDOS 1.4, from Rufus `8337c3e` (`res/freedos`) | GPL-2.0-or-later | `Sources/MuffinCore/Resources/` (binaries) | Unchanged (Rufus enabled FORCELBA in the kernel). **Source:** [third_party/freedos](third_party/freedos/readme.txt) |
+| [e2fsprogs](https://e2fsprogs.sourceforge.net) `libext2fs` subset, as vendored in Rufus | from Rufus `8337c3e` (`src/ext2fs`) | LGPL-2.0 | `Sources/CExt2/ext2fs` | Windows I/O (`nt_io.c`) removed, macOS `config.h`, `rb_node` renamed. See `Sources/CExt2/README.MUFFIN` |
+| Rufus ext formatter (`src/format_ext.c`) and boot record logic (`src/format.c`, `src/syslinux.c`) | from Rufus `8337c3e` | GPL-3.0-or-later | `Sources/CExt2/cext2.c`, `Sources/CMuffin/bootloaders.c`, `Sources/MuffinCore/WriterISO.swift` | Ported to POSIX/Swift; ext4 features added |
 | Rufus Windows 11 setup wrapper (`setup_x64.exe`, `setup_arm64.exe`) by Pete Batard | from Rufus `8337c3e` (`res/setup`) | GPL-3.0-or-later | `Sources/MuffinCore/Resources/` (binaries) | Unchanged. **Source:** [third_party/rufus-setup](third_party/rufus-setup) |
 | UEFI:NTFS partition image (`uefi-ntfs.img`) | from Rufus `8337c3e` (`res/uefi`) | see below | `Sources/MuffinCore/Resources/uefi-ntfs.img` | Unchanged. Details: [third_party/uefi-ntfs/readme.txt](third_party/uefi-ntfs/readme.txt) |
 
@@ -40,11 +46,12 @@ Windows install, so that these disks start on BIOS PCs.
 
 | Component | License | Use |
 |---|---|---|
-| macOS `diskutil`, `hdiutil`, `/usr/libexec/authopen`, `gunzip`, `bunzip2`, `unzip`, `Compression` | Apple | Partitioning, ISO mounting, administrator access to raw disks, compressed `.gz`/`.bz2`/`.zip`/`.xz` images |
+| macOS `diskutil`, `hdiutil`, `mount_cd9660`, `newfs_msdos`, `newfs_exfat`, `newfs_udf`, `/usr/libexec/authopen`, `gunzip`, `bunzip2`, `unzip`, `Compression` | Apple | Partitioning, ISO mounting, FAT32/exFAT/UDF formatting, administrator access to raw disks, compressed `.gz`/`.bz2`/`.zip`/`.xz` images |
 
 ## Development only (not distributed)
 
-QEMU and its edk2/SeaBIOS firmware are used by `scripts/qemu-boot.sh` to test boot.
+QEMU and its edk2/SeaBIOS firmware are used by `scripts/qemu-boot.sh` to test boot. The tests use
+e2fsprogs' `e2fsck`/`dumpe2fs` (Homebrew) when installed to check the ext file systems MUFFIN writes.
 
 ## Trademarks
 

@@ -89,6 +89,12 @@
 "MSG_346" = "Giới hạn Windows vào S-Mode (KHÔNG TƯƠNG THÍCH với việc bỏ qua tài khoản trực tuyến)";
 "MSG_347" = "Chế độ Chuyên nghiệp";
 "MSG_921" = "Tải xuống các tệp Microsoft Windows ISO bán lẻ chính thức";
+"MSG_123" = "Kích thước phân vùng cố định";
+"MSG_124" = "Không cố định";
+"MSG_125" = "Đặt kích thước phân vùng cố định cho live USB. Đặt kích thước là 0 để bỏ phân vùng cố định.";
+"MSG_234" = "Đang cài đặt Syslinux %@...";
+"MSG_276" = "Ghi với chế độ %@ (Khuyến cáo)";
+"MSG_277" = "Ghi với chế độ %@";
 "MUFFIN_NO_DRIVE" = "Không tìm thấy ổ USB. Hãy cắm một ổ.";
 "MUFFIN_DROP" = "Thả tệp ISO hoặc ảnh đĩa vào đây";
 "MUFFIN_EJECT" = "Đẩy ra";

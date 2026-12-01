@@ -89,6 +89,12 @@
 "MSG_346" = "Omezit Windows na S-Mode (NEKOMPATIBILNÍ s online vynecháním účtu)";
 "MSG_347" = "Expertní režim";
 "MSG_921" = "Stažení oficiálních souborů ISO systému Microsoft Windows";
+"MSG_123" = "Velikost trvalého oddílu";
+"MSG_124" = "Ne trvalý";
+"MSG_125" = "Nastavte velikost trvalého oddílu pro živá média USB. Nastavení velikosti 0 zakáže trvalý oddíl.";
+"MSG_234" = "Instaluje se Syslinux %@...";
+"MSG_276" = "Režim zápisu %@ (Doporučená)";
+"MSG_277" = "Režim zápisu %@";
 "MUFFIN_NO_DRIVE" = "Nenalezen žádný USB disk. Připojte jej.";
 "MUFFIN_DROP" = "Přetáhněte sem ISO nebo obraz disku";
 "MUFFIN_EJECT" = "Vysunout";

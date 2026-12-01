@@ -89,6 +89,12 @@
 "MSG_346" = "Restreint Windows au mode \"S\" (INCOMPATIBLE avec l'option de désactivation d'un compte utilisateur Microsoft en ligne)";
 "MSG_347" = "Mode expert";
 "MSG_921" = "Téléchargez des images ISOs commerciales officielles de Microsoft Windows";
+"MSG_123" = "Taille de partition persistente";
+"MSG_124" = "Désactivée";
+"MSG_125" = "Etablit la taille de la partition persistente pour media USB de type \"live\". Une taille de 0 désactive l’utilisation d’une partition persistente.";
+"MSG_234" = "Installation de Syslinux %@...";
+"MSG_276" = "Écrire en mode %@ (Recommandé)";
+"MSG_277" = "Écrire en mode %@";
 "MUFFIN_NO_DRIVE" = "Aucun périphérique USB trouvé. Branchez-en un.";
 "MUFFIN_DROP" = "Déposez ici une image ISO ou disque";
 "MUFFIN_EJECT" = "Éjecter";

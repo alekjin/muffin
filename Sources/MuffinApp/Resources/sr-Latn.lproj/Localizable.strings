@@ -89,6 +89,12 @@
 "MSG_346" = "Ограничите Виндовс на С-Моде (НИЈЕ КОМПАТИБИЛАН са заобилажењем налога на мрежи)";
 "MSG_347" = "Ekspertni Rezim";
 "MSG_921" = "Preuzmite zvanične Microsoft Windows maloprodajne ISO-ove";
+"MSG_123" = "Stalna veličina particije";
+"MSG_124" = "Bez stalne veličine";
+"MSG_125" = "Izaberite veličinu stalne particije za live USB datoteku. Podešavanjem na 0 onemogućava stalnu particiju.";
+"MSG_234" = "Instaliranje Syslinux %@...";
+"MSG_276" = "Metodom %@ (Preporučeno)";
+"MSG_277" = "Metodom %@";
 "MUFFIN_NO_DRIVE" = "USB disk nije pronađen. Priključite ga.";
 "MUFFIN_DROP" = "Prevucite ovde ISO ili sliku diska";
 "MUFFIN_EJECT" = "Izbaci";

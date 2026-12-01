@@ -89,6 +89,12 @@
 "MSG_346" = "Omejite Windows na S-način (NEZDRUŽLJIVO z obvodom spletnega računa)";
 "MSG_347" = "Strokovni način";
 "MSG_921" = "Prenos uradnih Microsoft Windows maloprodaja ISOs";
+"MSG_123" = "Velikost trajne particije";
+"MSG_124" = "Brez";
+"MSG_125" = "Nastavi velikost trajne particije za \"živ\" medij. Velikost 0 onemogoči trajno particijo.";
+"MSG_234" = "Nameščam Syslinux %@...";
+"MSG_276" = "Zapiši kot %@ (priporočeno)";
+"MSG_277" = "Zapiši kot %@";
 "MUFFIN_NO_DRIVE" = "Pogon USB ni bil najden. Priključite ga.";
 "MUFFIN_DROP" = "Spustite sem ISO ali sliko diska";
 "MUFFIN_EJECT" = "Izvrzi";

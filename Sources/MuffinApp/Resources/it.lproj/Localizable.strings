@@ -89,6 +89,12 @@
 "MSG_346" = "Limita Windows alla modalità S (INCOMPATIBILE con il bypass dell'account online)";
 "MSG_347" = "Modalità esperto";
 "MSG_921" = "Scarica le ISO ufficiali di Microsoft Windows";
+"MSG_123" = "Dimensione partizione persistente";
+"MSG_124" = "No persistenza";
+"MSG_125" = "Imposta la dimensione della partizione persistente per il media USB live.\nImpostando la dimensione a zero disabiliti la partizione persistente.";
+"MSG_234" = "Installazione Syslinux %@...";
+"MSG_276" = "Scrivi in modo %@ (suggerito)";
+"MSG_277" = "Scrivi in modo %@";
 "MUFFIN_NO_DRIVE" = "Nessuna unità USB trovata. Collegane una.";
 "MUFFIN_DROP" = "Trascina qui un'immagine ISO o disco";
 "MUFFIN_EJECT" = "Espelli";
