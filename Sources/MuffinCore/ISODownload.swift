@@ -102,7 +102,8 @@ public enum WindowsDownload {
             try checkErrors(json)
             for option in (json?["ProductDownloadOptions"] as? [[String: Any]]) ?? [] {
                 guard let uri = option["Uri"] as? String, let url = URL(string: uri) else { continue }
-                let arch = ["x86", "x64", "ARM64"][min((option["DownloadType"] as? Int) ?? 1, 2)]
+                let rawType = (option["DownloadType"] as? Int) ?? 1
+                let arch = ["x86", "x64", "ARM64"][max(0, min(rawType, 2))]
                 links.append(Link(arch: arch, url: url))
             }
         }
@@ -127,7 +128,21 @@ public enum WindowsDownload {
         let region = Locale.current.region?.identifier
         let name = english.localizedString(forLanguageCode: code) ?? "English"
         if code == "en" { return languages.first { $0.name == (region == "GB" ? "English International" : "English (United States)") } }
-        if code == "zh" { return languages.first { $0.name.hasPrefix(Locale.current.language.script?.identifier == "Hant" ? "Chinese Traditional" : "Chinese Simplified") } }
+        if code == "zh" {
+            let needle = Locale.current.language.script?.identifier == "Hant" ? "Traditional" : "Simplified"
+            return languages.first { $0.name.localizedCaseInsensitiveContains("Chinese") && $0.name.localizedCaseInsensitiveContains(needle) }
+        }
+        if code == "pt" {
+            return region == "BR"
+                ? languages.first { $0.name.localizedCaseInsensitiveContains("Brazil") }
+                : languages.first { $0.name.localizedCaseInsensitiveContains("Portuguese") && !$0.name.localizedCaseInsensitiveContains("Brazil") }
+        }
+        if code == "es" && region == "MX" {
+            if let mx = languages.first(where: { $0.name.localizedCaseInsensitiveContains("Mexico") }) { return mx }
+        }
+        if code == "fr" && region == "CA" {
+            if let ca = languages.first(where: { $0.name.localizedCaseInsensitiveContains("Canadian") }) { return ca }
+        }
         return languages.first { $0.name == name } ?? languages.first { $0.name.hasPrefix(name) }
     }
 
@@ -141,8 +156,7 @@ public enum WindowsDownload {
         let task = session.downloadTask(with: request)
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
-                delegate.continuation = continuation
-                task.resume()
+                delegate.start(task: task, continuation: continuation)
             }
         } onCancel: {
             task.cancel()
@@ -152,12 +166,50 @@ public enum WindowsDownload {
     final class DownloadDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
         let destination: URL
         let progress: @Sendable (Double) -> Void
-        var continuation: CheckedContinuation<URL, Error>?
-        var moveError: Error?
+        private let lock = NSLock()
+        private var continuation: CheckedContinuation<URL, Error>?
+        private var pendingResult: Result<URL, Error>?
+        private var finished = false
+        private var moveError: Error?
 
         init(destination: URL, progress: @escaping @Sendable (Double) -> Void) {
             self.destination = destination
             self.progress = progress
+        }
+
+        func start(task: URLSessionDownloadTask, continuation: CheckedContinuation<URL, Error>) {
+            lock.lock()
+            if let pendingResult {
+                self.pendingResult = nil
+                finished = true
+                lock.unlock()
+                continuation.resume(with: pendingResult)
+                return
+            }
+            if Task.isCancelled {
+                finished = true
+                lock.unlock()
+                task.cancel()
+                continuation.resume(throwing: CancellationError())
+                return
+            }
+            self.continuation = continuation
+            lock.unlock()
+            task.resume()
+        }
+
+        private func complete(with result: Result<URL, Error>) {
+            lock.lock()
+            guard !finished else { lock.unlock(); return }
+            if let continuation {
+                self.continuation = nil
+                finished = true
+                lock.unlock()
+                continuation.resume(with: result)
+            } else {
+                pendingResult = result
+                lock.unlock()
+            }
         }
 
         func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData _: Int64,
@@ -172,15 +224,18 @@ public enum WindowsDownload {
                 return
             }
             do {
+                try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try? FileManager.default.removeItem(at: destination)
                 try FileManager.default.moveItem(at: location, to: destination)
             } catch { moveError = error }
         }
 
         func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-            if let error = error ?? moveError { continuation?.resume(throwing: error) }
-            else { continuation?.resume(returning: destination) }
-            continuation = nil
+            if let error = error ?? moveError {
+                complete(with: .failure(error))
+            } else {
+                complete(with: .success(destination))
+            }
         }
     }
 }

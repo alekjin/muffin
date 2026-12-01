@@ -6,9 +6,10 @@
 /* The partition is addressed as `offset` bytes into the whole-disk descriptor `fd`,
    so a single authorized descriptor (authopen) serves every step. */
 
-/* Format `size` bytes at `offset` as NTFS (mkntfs, quick). `hidden_sectors` is the
-   partition's start sector, recorded in the boot sector for BIOS boot. 0 on success. */
-int cntfs_mkntfs(int fd, uint64_t offset, uint64_t size, const char *label, uint64_t hidden_sectors);
+/* Format `size` bytes at `offset` as NTFS (mkntfs, quick). `cluster_size` of 0 uses
+   mkntfs's default; `hidden_sectors` is the partition's start sector. 0 on success. */
+int cntfs_mkntfs(int fd, uint64_t offset, uint64_t size, uint32_t sector_size, uint32_t cluster_size,
+                 const char *label, uint64_t hidden_sectors);
 
 typedef void (*cntfs_progress)(void *user, uint64_t bytes_copied);
 

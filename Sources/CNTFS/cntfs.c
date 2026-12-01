@@ -40,18 +40,37 @@ static void quiet_logging(void)
 
 extern int optreset;
 
-int cntfs_mkntfs(int fd, uint64_t offset, uint64_t size, const char *label, uint64_t hidden_sectors)
+int cntfs_mkntfs(int fd, uint64_t offset, uint64_t size, uint32_t sector_size, uint32_t cluster_size,
+                 const char *label, uint64_t hidden_sectors)
 {
-	char dev[48], hidden[32], sectors[32];
+	char dev[48], secsize[16], clsize[16], hidden[32], sectors[32];
+	uint32_t ss = (sector_size >= 512 && (sector_size & (sector_size - 1)) == 0) ? sector_size : 512;
 	snprintf(dev, sizeof(dev), "fd:%d:%llu", fd, (unsigned long long)offset);
+	snprintf(secsize, sizeof(secsize), "%u", (unsigned)ss);
 	snprintf(hidden, sizeof(hidden), "%llu", (unsigned long long)hidden_sectors);
-	snprintf(sectors, sizeof(sectors), "%llu", (unsigned long long)(size / 512));
+	snprintf(sectors, sizeof(sectors), "%llu", (unsigned long long)(size / ss));
 	/* -F: not a block device by path; -Q: quick; -p/-H/-S: geometry for BIOS boot */
-	char *argv[] = { "mkntfs", "-F", "-Q", "-q", "-s", "512", "-L", (char *)label, "-p", hidden,
-			 "-H", "255", "-S", "63", dev, sectors, NULL };
+	char *argv[20];
+	int argc = 0;
+	argv[argc++] = "mkntfs";
+	argv[argc++] = "-F";
+	argv[argc++] = "-Q";
+	argv[argc++] = "-q";
+	argv[argc++] = "-s"; argv[argc++] = secsize;
+	if (cluster_size >= ss && (cluster_size & (cluster_size - 1)) == 0) {
+		snprintf(clsize, sizeof(clsize), "%u", (unsigned)cluster_size);
+		argv[argc++] = "-c"; argv[argc++] = clsize;
+	}
+	argv[argc++] = "-L"; argv[argc++] = (char *)label;
+	argv[argc++] = "-p"; argv[argc++] = hidden;
+	argv[argc++] = "-H"; argv[argc++] = "255";
+	argv[argc++] = "-S"; argv[argc++] = "63";
+	argv[argc++] = dev;
+	argv[argc++] = sectors;
+	argv[argc] = NULL;
 	optind = 1;
 	optreset = 1;
-	int r = mkntfs_main(16, argv);
+	int r = mkntfs_main(argc, argv);
 	quiet_logging();
 	return r;
 }
@@ -121,7 +140,8 @@ static int copy_dir(struct copy_ctx *c, ntfs_inode *dir, const char *src)
 			continue;
 		if (c->cancel && *c->cancel) { r = -ECANCELED; break; }
 		char path[4096];
-		snprintf(path, sizeof(path), "%s/%s", src, e->d_name);
+		int plen = snprintf(path, sizeof(path), "%s/%s", src, e->d_name);
+		if (plen < 0 || (size_t)plen >= sizeof(path)) { r = -ENAMETOOLONG; break; }
 		struct stat st;
 		if (stat(path, &st)) { r = -errno; break; }
 		ntfschar *uname = NULL;

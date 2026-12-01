@@ -100,3 +100,13 @@
 "MUFFIN_SPLIT" = "FAT32용 install.wim 분할 중: %@";
 "MUFFIN_UEFI_NTFS" = "UEFI:NTFS 파티션 쓰는 중…";
 "MUFFIN_WIMLIB" = "Windows 이미지에는 wimlib가 필요합니다. 터미널에서 실행하세요: brew install wimlib";
+"MUFFIN_VERIFY_HASH" = "해시 비교 (예상 체크섬 붙여넣기)";
+"MUFFIN_HASH_MATCH" = "일치 (%@)";
+"MUFFIN_HASH_MISMATCH" = "일치하지 않음";
+"MUFFIN_COPY" = "복사";
+"MUFFIN_COPIED" = "복사됨";
+"MUFFIN_RETRY" = "다시 시도";
+"MUFFIN_COPY_URL" = "URL 복사";
+"MUFFIN_PASSES" = "%d패스";
+"MUFFIN_BAD_BLOCKS_CHECKING" = "불량 블록 검사 중: %@";
+"MUFFIN_ZEROING" = "장치 0으로 채우는 중: %@";

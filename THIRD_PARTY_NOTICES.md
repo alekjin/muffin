@@ -13,6 +13,7 @@ with GPLv3 and their full texts are in [LICENSES/](LICENSES).
 | ms-sys `file.c`, as modified in Rufus | from Rufus `8337c3e` | GPL-2.0-or-later | `Sources/CMuffin/file.c` | Win32 I/O replaced with `pread`/`pwrite` |
 | [ntfs-3g](https://github.com/tuxera/ntfs-3g): libntfs-3g | `76c5f3d` | LGPL-2.0-or-later | `Sources/CNTFS/lib`, `Sources/CNTFS/ntfs-3g` | `unix_io.c`: `fd:N[:OFFSET]` devices, sector-aligned bounce I/O. See `Sources/CNTFS/README.MUFFIN` |
 | [ntfs-3g](https://github.com/tuxera/ntfs-3g): mkntfs (ntfsprogs) | `76c5f3d` | GPL-2.0-or-later | `Sources/CNTFS/progs` | `main` renamed; globals reset after each run |
+| [wimlib](https://wimlib.net) by Eric Biggers | 1.14.5 | GPL-3.0-or-later / LGPL-3.0-or-later | `Sources/CWim` | Built in-process without FUSE/NTFS-3G; `cwim.c` wrapper; `thread_create` renamed. See `Sources/CWim/README.MUFFIN` |
 | Rufus Windows 11 setup wrapper (`setup_x64.exe`, `setup_arm64.exe`) by Pete Batard | from Rufus `8337c3e` (`res/setup`) | GPL-3.0-or-later | `Sources/MuffinCore/Resources/` (binaries) | Unchanged. **Source:** [third_party/rufus-setup](third_party/rufus-setup) |
 | UEFI:NTFS partition image (`uefi-ntfs.img`) | from Rufus `8337c3e` (`res/uefi`) | see below | `Sources/MuffinCore/Resources/uefi-ntfs.img` | Unchanged. Details: [third_party/uefi-ntfs/readme.txt](third_party/uefi-ntfs/readme.txt) |
 
@@ -35,12 +36,11 @@ The MBR and boot-record byte arrays in `Sources/CMuffin/mbr_*.h` and `br_*.h` co
 ms-sys as shipped with Rufus. ms-sys writes the same standard boot code that DOS and
 Windows install, so that these disks start on BIOS PCs.
 
-## Runtime dependencies (not bundled)
+## Runtime dependencies (built into macOS)
 
 | Component | License | Use |
 |---|---|---|
-| [wimlib](https://wimlib.net) (`wimlib-imagex`, installed with Homebrew) | GPL-3.0-or-later / LGPL-3.0-or-later | Split `install.wim` for FAT32 and edit `boot.wim`. Run as a separate program |
-| macOS `diskutil`, `hdiutil`, `/usr/libexec/authopen` | Apple | Partitioning, ISO mounting, administrator access to raw disks |
+| macOS `diskutil`, `hdiutil`, `/usr/libexec/authopen`, `gunzip`, `bunzip2`, `unzip`, `Compression` | Apple | Partitioning, ISO mounting, administrator access to raw disks, compressed `.gz`/`.bz2`/`.zip`/`.xz` images |
 
 ## Development only (not distributed)
 

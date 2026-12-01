@@ -100,3 +100,13 @@
 "MUFFIN_SPLIT" = "Разделяне на install.wim за FAT32: %@";
 "MUFFIN_UEFI_NTFS" = "Записване на дял UEFI:NTFS…";
 "MUFFIN_WIMLIB" = "Образите на Windows изискват wimlib. В Terminal изпълнете: brew install wimlib";
+"MUFFIN_VERIFY_HASH" = "Compare hash (paste expected checksum)";
+"MUFFIN_HASH_MATCH" = "Match (%@)";
+"MUFFIN_HASH_MISMATCH" = "Does not match";
+"MUFFIN_COPY" = "Copy";
+"MUFFIN_COPIED" = "Copied";
+"MUFFIN_RETRY" = "Retry";
+"MUFFIN_COPY_URL" = "Copy URL";
+"MUFFIN_PASSES" = "%d pass(es)";
+"MUFFIN_BAD_BLOCKS_CHECKING" = "Checking for bad blocks: %@";
+"MUFFIN_ZEROING" = "Zeroing device: %@";

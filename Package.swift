@@ -18,11 +18,16 @@ let package = Package(
                             .headerSearchPath("progs"),
                             // SwiftPM defines DEBUG in debug builds, which turns on ntfs-3g trace logging
                             .unsafeFlags(["-w", "-UDEBUG"])]),
-        .target(name: "MuffinCore", dependencies: ["CMuffin", "CNTFS"], resources: [.copy("Resources")]),
+        // wimlib 1.14.5 (GPLv3+/LGPLv3+), vendored; see Sources/CWim/README.MUFFIN
+        .target(name: "CWim", exclude: ["COPYING", "COPYING.GPLv3", "COPYING.LGPL", "README.MUFFIN"],
+                cSettings: [.define("HAVE_CONFIG_H"), .define("BUILDING_WIMLIB"),
+                            .headerSearchPath("."), .headerSearchPath("wimlib_include"),
+                            .unsafeFlags(["-w"])]),
+        .target(name: "MuffinCore", dependencies: ["CMuffin", "CNTFS", "CWim"], resources: [.copy("Resources")]),
         .executableTarget(name: "muffin", dependencies: ["MuffinCore"]),
         // UI strings: Rufus' translations (res/loc/rufus.loc), see scripts/import-rufus-loc.py
         .executableTarget(name: "MuffinApp", dependencies: ["MuffinCore"], resources: [.process("Resources")]),
-        .testTarget(name: "MuffinCoreTests", dependencies: ["MuffinCore", "CMuffin"]),
+        .testTarget(name: "MuffinCoreTests", dependencies: ["MuffinCore", "CMuffin", "CWim"]),
     ],
     swiftLanguageModes: [.v5]
 )

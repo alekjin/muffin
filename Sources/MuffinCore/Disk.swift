@@ -10,6 +10,18 @@ public struct Disk: Identifiable, Hashable, Sendable {
     public let virtual: Bool
     public let blockSize: Int
 
+    public init(id: String, name: String, size: Int64, bus: String = "USB",
+                removable: Bool = true, isInternal: Bool = false, virtual: Bool = false, blockSize: Int = 512) {
+        self.id = id
+        self.name = name
+        self.size = size
+        self.bus = bus
+        self.removable = removable
+        self.isInternal = isInternal
+        self.virtual = virtual
+        self.blockSize = blockSize
+    }
+
     public var devicePath: String { "/dev/\(id)" }
     public var rawPath: String { "/dev/r\(id)" }
     public var label: String {
@@ -32,6 +44,10 @@ public struct Disk: Identifiable, Hashable, Sendable {
     public static func info(_ id: String) throws -> Disk {
         guard let disk = Disk(info: try diskutilPlist("info", "-plist", id)) else { throw MuffinError("Cannot read disk \(id)") }
         return disk
+    }
+
+    public static func eject(_ id: String) throws {
+        try diskutil("eject", id)
     }
 
     /// Like Rufus, only removable USB media by default; `all` adds external HDDs/SSDs,

@@ -11,8 +11,13 @@ struct DownloadSheet: View {
     @State private var language: WindowsDownload.Language?
     @State private var links: [WindowsDownload.Link] = []
     @State private var link: WindowsDownload.Link?
-    @State private var loading: String?
+    @State private var loadingLanguages = false
+    @State private var loadingLinks = false
     @State private var error: String?
+
+    private var loading: String? {
+        loadingLanguages ? "Fetching languages…" : loadingLinks ? "Fetching download links…" : nil
+    }
 
     private var release: WindowsDownload.Release { WindowsDownload.releases[releaseIndex] }
     private var edition: WindowsDownload.Edition { release.editions[min(editionIndex, release.editions.count - 1)] }
@@ -40,8 +45,22 @@ struct DownloadSheet: View {
             }
             HStack {
                 if let loading { ProgressView().controlSize(.small); Text(loading).foregroundStyle(.secondary) }
-                if let error { Text(error).foregroundStyle(.red).lineLimit(2) }
+                if let error {
+                    Text(error).foregroundStyle(.red).lineLimit(2)
+                    Button(L("MUFFIN_RETRY")) {
+                        Task {
+                            if languages.isEmpty { await loadLanguages() }
+                            else { await loadLinks() }
+                        }
+                    }
+                }
                 Spacer()
+                if let link {
+                    Button(L("MUFFIN_COPY_URL")) {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(link.url.absoluteString, forType: .string)
+                    }
+                }
                 Button(L("MSG_007"), role: .cancel) { m.showDownload = false }
                 Button(L("MSG_040")) { save() }.keyboardShortcut(.defaultAction).disabled(link == nil || m.busy)
             }
@@ -57,25 +76,33 @@ struct DownloadSheet: View {
 
     private func loadLanguages() async {
         languages = []; language = nil; links = []; link = nil; error = nil
-        loading = "Fetching languages…"
-        defer { loading = nil }
+        loadingLanguages = true
+        defer { loadingLanguages = false }
         do {
             let list = try await WindowsDownload.languages(edition)
             languages = list
             language = WindowsDownload.preferredLanguage(list) ?? list.first
+        } catch is CancellationError {
+            return
+        } catch let e as URLError where e.code == .cancelled {
+            return
         } catch { self.error = "\(error)" }
     }
 
     private func loadLinks() async {
-        links = []; link = nil
+        links = []; link = nil; error = nil
         guard let language else { return }
-        loading = "Fetching download links…"
-        defer { loading = nil }
+        loadingLinks = true
+        defer { loadingLinks = false }
         do {
             let list = try await WindowsDownload.links(language, release: release)
             links = list
             // The USB is for a PC, not this Mac: default to x64 like Rufus.
             link = list.first { $0.arch == "x64" } ?? list.first
+        } catch is CancellationError {
+            return
+        } catch let e as URLError where e.code == .cancelled {
+            return
         } catch { self.error = "\(error)" }
     }
 

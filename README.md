@@ -1,106 +1,132 @@
-<p align="center"><img src="Resources/AppIcon.svg" width="128" alt="MUFFIN icon"></p>
+<p align="center">
+  <img src="Resources/AppIcon.svg" width="96" height="96" alt="MUFFIN logo">
+</p>
 
 <h1 align="center">MUFFIN</h1>
+<p align="center">
+  <strong>Mac USB Flash &amp; Format INstaller</strong> — a standalone native macOS port of <a href="https://rufus.ie/">Rufus</a> with zero Homebrew or third-party runtime dependencies.
+</p>
 
-<p align="center"><b>M</b>ac <b>U</b>SB <b>F</b>lash &amp; <b>F</b>ormat <b>IN</b>staller<br>
-Make bootable USB drives on macOS — Windows installers and Linux live drives — the way <a href="https://rufus.ie">Rufus</a> does on Windows.</p>
+<p align="center">
+  <strong>English</strong> |
+  <a href="docs/README.ko.md">한국어</a> |
+  <a href="docs/README.ja.md">日本語</a> |
+  <a href="docs/README.zh-Hans.md">简体中文</a> |
+  <a href="docs/README.zh-Hant.md">繁體中文</a> |
+  <a href="docs/README.es.md">Español</a> |
+  <a href="docs/README.fr.md">Français</a> |
+  <a href="docs/README.de.md">Deutsch</a> |
+  <a href="docs/README.pt-BR.md">Português (Brasil)</a> |
+  <a href="docs/README.ru.md">Русский</a>
+</p>
 
 ---
 
-## Features
+## Highlights (v0.4.0)
 
-- **Windows 11 / 10 installation USBs** from an official ISO
-  - **FAT32** (default): `install.wim` files of 4 GB or more are split automatically.
-  - **NTFS**: no split, plus Rufus' small *UEFI:NTFS* partition so UEFI PCs can still boot it.
-  - **GPT** (UEFI) or **MBR** (legacy BIOS *and* UEFI).
-- **Windows setup tweaks** (Rufus' "Windows User Experience"): remove the TPM 2.0 / Secure Boot / 4 GB RAM
-  requirement, skip the Microsoft account, create a local account, skip the privacy questions, keep Windows away from
-  internal disks, turn off automatic BitLocker, QoL tweaks, and the Expert options (S-Mode, SkuSiPolicy).
-- **Download Windows** straight from Microsoft: Windows 11 and 10, every edition, 38 languages, x64 or ARM64.
-- **Linux and other images** (Ubuntu, Fedora, Raspberry Pi `.img`, …) written byte for byte (DD mode).
-- **Erase only** ("Non bootable"): format a stick as FAT32 or exFAT.
-- **Save a drive** to an image, **checksums** (MD5, SHA-1, SHA-256, SHA-512), full **log**.
-- **38 languages** (the Rufus translations) with a language menu in the app.
-- Two layouts: **Mac** (default) and **Rufus** (classic). Switch in View → Layout.
-- **Safe by default**: internal disks are never listed, external hard drives only on request, nothing is erased
-  without a confirmation naming the drive.
-- Universal app: Apple Silicon and Intel Macs, macOS 13 or later.
+- **Zero External Dependencies on Plain macOS**: Built-in vendored `wimlib 1.14.5` (`CWim`) and `ntfs-3g` (`CNTFS`) run directly inside the app and CLI—no Homebrew, no `brew install wimlib`, and no external binaries required.
+- **Universal macOS Binary**: Native SwiftUI + `DiskArbitration` + `authopen` (`x86_64` & `arm64`, macOS 13+). Never runs the GUI as root; requests administrator authorization only when opening raw disk devices.
+- **Windows Bootable USB (FAT32 & NTFS)**:
+  - **FAT32**: Automatically splits `install.wim` > 4 GiB via built-in `CWim` for native UEFI boot.
+  - **NTFS**: Formats NTFS volumes and writes the `UEFI:NTFS` EFI bootloader partition on GPT (plus MBR BIOS boot code when `MBR` is selected), no WIM splitting needed.
+- **Windows User Experience (`unattend.xml` + WinPE)**:
+  - Bypass TPM 2.0 / Secure Boot / 4 GiB+ RAM checks (`bypass-tpm`), skip Microsoft Account requirement (`no-online-account`), create a local account (`user`), disable data collection (`no-data-collection`), set `SanPolicy=4` offline internal disks (`offline-drives`), disable automatic BitLocker (`disable-bitlocker`), apply QoL tweaks (`qol`), enforce S-Mode (`s-mode`), apply `SkuSiPolicy.p7b` (`skusipolicy`), or run silent install (`silent`).
+- **Official Microsoft Windows ISO Downloader**: Built-in Microsoft catalog flow for Windows 11 26H2 & Windows 10 22H2 (`x64` / `arm64`) with macOS language auto-matching, retry, and 24h link copy.
+- **DD Raw Mode & Compressed Images**: Direct raw writes for Linux, BSD, Raspberry Pi, and macOS disk images, including streaming decompression for `.xz`, `.gz`, `.bz2`, and `.zip`.
+- **Non-Bootable Format & Drive Utilities**:
+  - Format drives as **FAT32**, **exFAT**, or **NTFS** (`GPT` or `MBR`), with selectable NTFS cluster sizes (`4096`–`65536` bytes).
+  - **Quick Format** / **Full Format** (zero-fill), **Bad Blocks Check** (1, 2, or 4 read/write pattern passes: `0x55`, `0xAA`, `0xFF`, `0x00`), **Save Drive to `.img`**, and **Checksums** (`MD5`, `SHA-1`, `SHA-256`, `SHA-512`) with expected-hash comparison & one-click copy.
+- **38 UI Languages & Dual Layouts**: Switch between native **Mac Layout** and classic **Rufus Layout**, localized across 38 languages including RTL support.
 
-## Install
+---
 
-1. Download `MUFFIN.app` from Releases and move it to **Applications**.
-2. Not notarized yet: the first time, right-click **MUFFIN** → **Open** → **Open**.
-3. For Windows images, install [wimlib](https://wimlib.net) once: `brew install wimlib`. MUFFIN tells you if it's missing.
+## Requirements & Installation
 
-## Make a Windows installation USB
+- **OS**: macOS 13.0 (Ventura) or newer on Apple Silicon (`arm64`) or Intel (`x86_64`).
+- **Runtime prerequisites**: **None.** Standard macOS system frameworks (`/usr/lib/libcompression.dylib`, `/usr/bin/gunzip`, `/usr/bin/bunzip2`, `/usr/bin/unzip`, `hdiutil`, `diskutil`, `authopen`) and vendored C libraries (`CNTFS`, `CWim`, `CMuffin`) are self-contained.
 
-1. **Plug in the USB drive** (8 GB+). It appears under **Device** on its own.
-2. **Choose the image**: drag the `.iso` onto the window, click **Select…**, or **Download…** from Microsoft
-   (x64 is right for almost every PC).
-3. **Windows options** appear for Windows images; the defaults match Rufus.
-4. Click **Start**, read the warning (it names the drive), confirm, and approve the macOS administrator prompt if asked.
-5. When it says **READY**, click **Eject** and unplug.
+### Build Universal `.app` Bundle
 
-**GPT or MBR?** GPT for PCs from ~2012 on (UEFI); MBR for older PCs (also boots on UEFI).
-**FAT32 or NTFS?** FAT32 works everywhere incl. Secure Boot; NTFS keeps files whole. Both under the advanced sections.
-
-## Make a Linux USB
-
-Choose the `.iso`/`.img` and click **Start**: it's written byte for byte (DD mode), as most distributions recommend.
-macOS may then say it can't read the disk — that's expected.
-
-## FAQ
-
-- **Why the administrator password?** Boot code and DD images need raw disk access; MUFFIN asks macOS through the
-  standard prompt (`authopen`), never `sudo`.
-- **"Microsoft is temporarily refusing downloads (715-123130)"**: Microsoft rate-limits per network. Retry later or
-  download the ISO in a browser and use **Select…**.
-- **The drive doesn't boot**: try MBR for older PCs, FAT32 with Secure Boot, another USB port; verify the image with **#**.
-
-## Command line
-
-```sh
-muffin list                                     # removable drives (--all adds external HDD/SSD)
-muffin inspect Win11.iso
-muffin write Win11.iso disk4 --bypass-tpm --no-online-account --user alex
-muffin write Win11.iso disk4 --scheme mbr --fs ntfs
-muffin write ubuntu.iso disk4                   # DD mode
-muffin download --lang Korean --arch x64
+```bash
+git clone https://github.com/alekjin/rufus.git
+cd rufus
+./scripts/bundle.sh
+open build/MUFFIN.app
 ```
 
-The CLI ships inside the app (`MUFFIN.app/Contents/MacOS/muffin-cli`). Run it without arguments for every option.
+`scripts/bundle.sh` produces `build/MUFFIN.app` (`x86_64 arm64`) containing both the GUI (`MUFFIN`) and the CLI (`build/MUFFIN.app/Contents/MacOS/muffin-cli`).
 
-## MUFFIN and Rufus
+### Run Unit & Integration Tests
 
-| Rufus | MUFFIN |
-|---|---|
-| Disk/ISO image, Non bootable, GPT/MBR, BIOS boot (ms-sys) | ✓ |
-| Windows on FAT32 (split) or NTFS + UEFI:NTFS | ✓ |
-| Windows User Experience + Expert options, 24H2 setup wrapper | ✓ (not "copy this PC's regional settings") |
-| ISOHybrid in DD mode, Windows download (Fido), save drive, checksums, log, 38 languages | ✓ |
-| Windows To Go, Linux persistence, bad blocks, ISO mode for Linux, UDF/ext, FreeDOS/Syslinux | not yet |
-
-## Build from source
-
-macOS 13+, Xcode 16+, `brew install wimlib`.
-
-```sh
-swift build            # debug build
-scripts/bundle.sh      # build/MUFFIN.app (Universal: arm64 + x86_64)
-swift test             # unit + end-to-end tests on throwaway disk images
+```bash
+swift test
 ```
 
-Translations: `scripts/import-rufus-loc.py path/to/rufus.loc` regenerates `Sources/MuffinApp/Resources/*.lproj` from
-Rufus' translations plus `scripts/muffin-strings.json`. Boot tests: `scripts/qemu-boot.sh disk.img uefi|bios /tmp/shot 20 90`.
+> All 37 tests (`DownloadTests`, `HelperTests`, `IntegrationTests`, `LocalizationTests`, `UnattendTests`) run against virtual `hdiutil` sparse disk images without touching physical drives or requiring Homebrew.
 
-## Verified
+---
 
-Apple Silicon Mac, SanDisk USB 3.2 sticks, booted in QEMU (OVMF UEFI, SeaBIOS):
-Ubuntu 26.04.1 (DD, SHA-256 identical, GRUB on UEFI+BIOS); Windows 11 26H2 on FAT32+GPT (Setup reaches disk selection
-without TPM/Secure Boot), FAT32+MBR (BIOS) and NTFS+MBR (UEFI via UEFI:NTFS, and BIOS). Not yet tried on physical PCs.
+## CLI Usage (`muffin` / `muffin-cli`)
 
-## Credits and license
+Build or use the bundled CLI:
 
-GNU GPL v3 ([LICENSE](LICENSE)). Built on Rufus, Fido and UEFI:NTFS by Pete Batard and the Rufus translators, ms-sys by
-Henrik Carlqvist, ntfs-3g by Tuxera, wimlib by Eric Biggers. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md),
-[LICENSES/](LICENSES), [third_party/](third_party). Not affiliated with the Rufus project or Microsoft.
+```bash
+swift build --product muffin
+# or use the bundled binary directly:
+build/MUFFIN.app/Contents/MacOS/muffin-cli --help
+```
+
+### Commands
+
+| Command | Description |
+| --- | --- |
+| `muffin list [--all]` | List removable drives (`--all` includes external HDD/SSD) |
+| `muffin inspect <image>` | Show detected partition layout, OS info, and compression |
+| `muffin write <image> <diskN> [options]` | Write bootable or raw image (**ERASES `diskN`**) |
+| `muffin format <diskN> [options]` | Format non-bootable FAT32, exFAT, or NTFS (**ERASES `diskN`**) |
+| `muffin check <diskN> [options]` | Check drive for bad blocks with 1, 2, or 4 passes (**ERASES `diskN`**) |
+| `muffin save <diskN> <output.img>` | Save raw disk contents to a `.img` file |
+| `muffin hash <image>` | Compute `MD5`, `SHA-1`, `SHA-256`, and `SHA-512` checksums |
+| `muffin unattend [windows options]` | Print generated Windows `unattend.xml` to stdout |
+| `muffin download [download options]` | Download official Windows ISO from Microsoft |
+
+### Common Options
+
+- **Write (`muffin write`)**: `--dd`, `--windows`, `--scheme gpt|mbr`, `--fs fat32|ntfs`, `--cluster-size N`, `--full-format`, `--bad-blocks 1|2|4`, `--label NAME`, `--yes`
+- **Format (`muffin format`)**: `--fs fat32|exfat|ntfs`, `--scheme gpt|mbr`, `--cluster-size N` (`4096..65536`), `--full-format`, `--bad-blocks 1|2|4`, `--label NAME`, `--yes`
+- **Check (`muffin check`)**: `--passes 1|2|4`, `--yes`
+- **Download (`muffin download`)**: `--release 1|2`, `--edition N`, `--lang NAME`, `--arch x64|arm64`, `--out DIR`, `--list`, `--print-url`
+- **Windows User Experience (`write` / `unattend`)**: `--bypass-tpm`, `--no-online-account`, `--user NAME`, `--no-data-collection`, `--offline-drives`, `--disable-bitlocker`, `--qol`, `--s-mode`, `--skusipolicy`, `--silent`, `--edition N`
+
+---
+
+## Comparison with Rufus
+
+| Feature | Rufus (Windows) | MUFFIN (macOS) |
+| --- | :---: | :---: |
+| Windows ISO / ESD bootable USB | Yes | Yes |
+| FAT32 > 4 GiB `install.wim` auto-split | Yes (`wimlib`) | Yes (built-in `CWim`, zero Homebrew) |
+| NTFS + `UEFI:NTFS` bootloader | Yes | Yes (built-in `CNTFS` + `uefi-ntfs.img`) |
+| MBR BIOS boot code | Yes | Yes |
+| Windows User Experience (`unattend.xml` + WinPE) | Yes | Yes |
+| Official Windows ISO download | Yes (Fido) | Yes (native catalog client) |
+| DD raw write + `.xz`/`.gz`/`.bz2`/`.zip` decompression | Yes | Yes |
+| Non-bootable format (`FAT32`, `exFAT`, `NTFS`) | Yes | Yes |
+| NTFS cluster size & Quick / Full zero-fill format | Yes | Yes |
+| Bad blocks check (1 / 2 / 4 passes) | Yes | Yes |
+| Save drive to `.img` & Checksums + verify | Yes | Yes |
+| 38 UI languages + RTL + CLI | GUI only | GUI (Mac/Rufus layout) + CLI |
+| Windows To Go / Syslinux / GRUB ISO-file mode / Linux persistent partition | Yes | Not supported (Linux uses DD mode; WTG requires `bcdboot.exe`) |
+| `UDF` / `ext2` / `ext3` / `ext4` / `FreeDOS` format & non-NTFS cluster size | Yes | Not supported (`FAT32`/`exFAT` use Auto cluster size) |
+| Windows-host-only WUE (copy PC settings, offline registry, 2023 cert swap) | Yes | Not applicable on macOS |
+
+---
+
+## License & Third-Party Notices
+
+MUFFIN is licensed under the **GNU General Public License v3.0** ([LICENSE](LICENSE)).
+
+Embedded third-party components and licenses are documented in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and stored under [LICENSES](LICENSES):
+- **ntfs-3g** (GPLv2+) in `Sources/CNTFS`
+- **wimlib 1.14.5** (LGPLv3+ / GPLv3+) in `Sources/CWim`
+- **Rufus** (`UEFI:NTFS`, MBR boot code, Microsoft download endpoints, localizations — GPLv3+)

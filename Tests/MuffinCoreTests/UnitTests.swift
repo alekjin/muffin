@@ -1,3 +1,4 @@
+import CWim
 import Foundation
 @testable import MuffinCore
 import XCTest
@@ -42,9 +43,28 @@ final class UnattendTests: XCTestCase {
     func testUsernameSanitizing() {
         XCTAssertNil(Unattend.sanitizedUsername("  administrator "))
         XCTAssertNil(Unattend.sanitizedUsername("   "))
+        XCTAssertNil(Unattend.sanitizedUsername("..."))
         XCTAssertEqual(Unattend.sanitizedUsername(" a/b:c "), "a_b_c")
-        // Reserved name: user section is skipped, not emitted.
-        XCTAssertFalse(Unattend(options: .setUser, username: "Guest").xml().contains("LocalAccount"))
+        XCTAssertEqual(Unattend.sanitizedUsername("user@domain.com."), "user_domain.com")
+        XCTAssertEqual(Unattend.sanitizedUsername(String(repeating: "a", count: 30))?.count, 20)
+        // Reserved name: user section is skipped and no empty oobeSystem is emitted.
+        let guestXML = Unattend(options: .setUser, username: "Guest").xml()
+        XCTAssertFalse(guestXML.contains("LocalAccount"))
+        XCTAssertFalse(guestXML.contains("oobeSystem"))
+    }
+
+    func testSModeDropsNoOnlineAccount() {
+        let xml = Unattend(options: [.forceSMode, .noOnlineAccount]).xml()
+        XCTAssertTrue(xml.contains("<SkuPolicyRequired>1</SkuPolicyRequired>"))
+        XCTAssertFalse(xml.contains("BypassNRO"))
+    }
+
+    func testUILanguageIsXMLEscaped() throws {
+        var u = Unattend(options: .silentInstall)
+        u.uiLanguage = "en-US\"<>&"
+        let xml = u.xml()
+        XCTAssertTrue(xml.contains("<UILanguage>en-US&quot;&lt;&gt;&amp;</UILanguage>"))
+        _ = try parse(xml)
     }
 
     func testArm64Arch() {
@@ -57,6 +77,28 @@ final class HelperTests: XCTestCase {
         XCTAssertEqual(Writer.fatLabel("CCCOMA_X64FRE_EN-US_DV9"), "CCCOMA_X64F")
         XCTAssertEqual(Writer.fatLabel("my usb!"), "MY_USB_")
         XCTAssertEqual(Writer.fatLabel(""), "MUFFIN")
+    }
+
+    func testExfatAndNtfsLabels() {
+        XCTAssertEqual(Writer.exfatLabel(""), "MUFFIN")
+        XCTAssertEqual(Writer.exfatLabel("   "), "MUFFIN")
+        XCTAssertEqual(Writer.exfatLabel("123456789012345"), "12345678901")
+        XCTAssertEqual(Writer.exfatLabel("a/b:c*d?"), "a_b_c_d_")
+        XCTAssertEqual(Writer.ntfsLabel(""), "MUFFIN")
+        XCTAssertEqual(Writer.ntfsLabel(String(repeating: "x", count: 40)).count, 32)
+    }
+
+    func testImageHashesCancellationAndInspectDirectory() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("muffin-dir-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        XCTAssertThrowsError(try ImageInfo.inspect(dir))
+
+        let file = dir.appendingPathComponent("sample.bin")
+        try Data(repeating: 0xAB, count: 4096).write(to: file)
+        XCTAssertThrowsError(try imageHashes(file, cancelled: { true })) { error in
+            XCTAssertTrue("\(error)".contains("Cancelled"))
+        }
     }
 
     func testPEMachine() throws {
@@ -89,6 +131,50 @@ final class HelperTests: XCTestCase {
         XCTAssertThrowsError(try Disk.validateTarget("disk0s1", allowVirtual: false))
         XCTAssertThrowsError(try Disk.validateTarget("disk0", allowVirtual: true)) // internal boot disk
     }
+
+    func testCompressedFormatDetection() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("muffin-comp-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let cases: [(String, [UInt8], CompressedFormat?)] = [
+            ("a.img.xz", [0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00, 0x01], .xz),
+            ("b.img.gz", [0x1F, 0x8B, 0x08, 0x00], .gzip),
+            ("c.img.bz2", [0x42, 0x5A, 0x68, 0x39], .bzip2),
+            ("d.zip", [0x50, 0x4B, 0x03, 0x04, 0x14], .zip),
+            ("e.img", [0x00, 0x00, 0x00, 0x00], nil),
+        ]
+        for (name, bytes, expected) in cases {
+            let url = dir.appendingPathComponent(name)
+            try Data(bytes).write(to: url)
+            XCTAssertEqual(CompressedFormat.detect(url), expected, name)
+        }
+    }
+
+    func testCWimRoundTripWithoutExternalBinary() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("muffin-cwim-\(UUID().uuidString)")
+        let src = dir.appendingPathComponent("src")
+        let out = dir.appendingPathComponent("out")
+        try FileManager.default.createDirectory(at: src, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let hello = src.appendingPathComponent("hello.txt")
+        try Data("hello wim".utf8).write(to: hello)
+        let extra = dir.appendingPathComponent("Autounattend.xml")
+        try Data("<unattend/>".utf8).write(to: extra)
+
+        let wim = dir.appendingPathComponent("test.wim")
+        var err = [CChar](repeating: 0, count: 512)
+        XCTAssertEqual(cwim_capture(src.path, wim.path, "Test", 0, 0, &err, Int32(err.count)), 0, String(cString: err))
+        XCTAssertEqual(try Wim.imageCount(at: wim), 1)
+        XCTAssertEqual(cwim_set_property(wim.path, 1, "WINDOWS/VERSION/BUILD", "26200", &err, Int32(err.count)), 0)
+        XCTAssertEqual(try Wim.property(at: wim, index: 1, name: "WINDOWS/VERSION/BUILD"), "26200")
+        try Wim.addFile(to: wim, index: 1, source: extra, destInWim: "/Autounattend.xml")
+        XCTAssertEqual(cwim_extract_file(wim.path, 1, "/Autounattend.xml", out.path, &err, Int32(err.count)), 0)
+        XCTAssertEqual(try String(contentsOf: out.appendingPathComponent("Autounattend.xml"), encoding: .utf8), "<unattend/>")
+        XCTAssertEqual(cwim_verify(wim.path, nil, &err, Int32(err.count)), 0)
+    }
 }
 
 final class DownloadTests: XCTestCase {
@@ -103,7 +189,8 @@ final class DownloadTests: XCTestCase {
     }
 
     func testPreferredLanguageFallsBackToAnOfferedOne() {
-        let langs = ["English (United States)", "Korean", "Japanese"].map { WindowsDownload.Language(name: $0, skus: []) }
+        let langs = ["English (United States)", "Korean", "Japanese", "Chinese (Simplified)", "Chinese (Traditional)"]
+            .map { WindowsDownload.Language(name: $0, skus: []) }
         let preferred = WindowsDownload.preferredLanguage(langs)
         XCTAssertTrue(preferred == nil || langs.contains(preferred!))
     }

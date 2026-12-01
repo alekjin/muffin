@@ -1,0 +1,67 @@
+<p align="center">
+  <img src="../Resources/AppIcon.svg" width="96" height="96" alt="Логотип MUFFIN">
+</p>
+
+<h1 align="center">MUFFIN</h1>
+<p align="center">
+  <strong>Mac USB Flash &amp; Format INstaller</strong> — нативный порт <a href="https://rufus.ie/">Rufus</a> для macOS, работающий полностью автономно без Homebrew и сторонних зависимостей.
+</p>
+
+<p align="center">
+  <a href="../README.md">English</a> |
+  <a href="README.ko.md">한국어</a> |
+  <a href="README.ja.md">日本語</a> |
+  <a href="README.zh-Hans.md">简体中文</a> |
+  <a href="README.zh-Hant.md">繁體中文</a> |
+  <a href="README.es.md">Español</a> |
+  <a href="README.fr.md">Français</a> |
+  <a href="README.de.md">Deutsch</a> |
+  <a href="README.pt-BR.md">Português (Brasil)</a> |
+  <strong>Русский</strong>
+</p>
+
+---
+
+## Основные возможности (v0.4.0)
+
+- **Без Homebrew и внешних зависимостей**: Встроенные статически слинкованные `wimlib 1.14.5` (`CWim`) и `ntfs-3g` (`CNTFS`) работают на стандартной macOS без `brew install wimlib`.
+- **Универсальный бинарный файл macOS**: SwiftUI + `DiskArbitration` + `authopen` (`x86_64` и `arm64`, macOS 13+). Интерфейс не запускается от root; права администратора запрашиваются только при записи на блочное устройство.
+- **Загрузочная флешка Windows (FAT32 и NTFS)**:
+  - **FAT32**: Автоматически разбивает `install.wim` > 4 ГиБ через встроенный `CWim` для нативной загрузки UEFI.
+  - **NTFS**: Форматирует в NTFS через `CNTFS` и записывает раздел `UEFI:NTFS` (а при выборе `MBR` — загрузочный код BIOS).
+- **Настройка Windows (`unattend.xml` + WinPE)**: Обход TPM 2.0 / Secure Boot / 4 ГиБ+ ОЗУ, пропуск учётной записи Microsoft, создание локальной учётной записи, отключение телеметрии, скрытие внутренних дисков (`SanPolicy=4`), отключение авто-BitLocker, QoL-твики, S-Mode, `SkuSiPolicy.p7b` и автоматическая установка.
+- **Загрузка официальных ISO Windows**: Windows 11 26H2 и Windows 10 22H2 (`x64` / `arm64`) с серверов Microsoft, автоподбор языка, повтор попытки и копирование ссылки (действует 24 часа).
+- **Режим DD и сжатые образы**: Прямая запись образов Linux, BSD, Raspberry Pi, включая потоковую распаковку `.xz`, `.gz`, `.bz2`, `.zip`.
+- **Незагрузочное форматирование и проверка дисков**: **FAT32 / exFAT / NTFS** (`GPT` / `MBR`), размер кластера NTFS (`4096`–`65536`), **быстрое / полное форматирование** (заполнение нулями), **проверка сбойных блоков** (1, 2 или 4 прохода: `0x55`, `0xAA`, `0xFF`, `0x00`), **сохранение диска в `.img`** и **контрольные суммы (`MD5`, `SHA-1`, `SHA-256`, `SHA-512`)** со сравнением и копированием.
+- **38 языков и два макета интерфейса**: **Макет Mac** и классический **макет Rufus**, поддержка RTL и полноценный CLI.
+
+---
+
+## Требования, сборка и тестирование
+
+- **ОС**: macOS 13.0 (Ventura) или новее (Apple Silicon и Intel), **без внешних зависимостей**.
+
+```bash
+git clone https://github.com/alekjin/rufus.git
+cd rufus
+./scripts/bundle.sh
+open build/MUFFIN.app
+swift test
+```
+
+## CLI (`muffin` / `muffin-cli`)
+
+- `muffin list [--all]` — Список съёмных дисков
+- `muffin inspect <image>` — Анализ структуры, ОС и сжатия образа
+- `muffin write <image> <diskN> [options]` — Запись загрузочного или DD-образа (`--dd`, `--windows`, `--scheme`, `--fs`, `--cluster-size`, `--full-format`, `--bad-blocks`, `--label`, `--yes`)
+- `muffin format <diskN> [options]` — Незагрузочное форматирование в FAT32 / exFAT / NTFS
+- `muffin check <diskN> [--passes 1|2|4] [--yes]` — Проверка сбойных блоков
+- `muffin save <diskN> <output.img>` — Сохранение диска в файл `.img`
+- `muffin hash <image>` — Вычисление `MD5`, `SHA-1`, `SHA-256`, `SHA-512`
+- `muffin unattend [windows options]` — Вывод сгенерированного `unattend.xml`
+- `muffin download [download options]` — Скачивание официального ISO Windows
+
+## Отличия от Rufus и лицензия
+
+Не поддерживаются Windows To Go (требует `bcdboot.exe`), файловый режим Syslinux/GRUB и постоянный раздел Linux (Linux-образы записываются в режиме DD), форматы `UDF`/`ext2–4`/`FreeDOS`, ручной размер кластера вне NTFS и параметры WUE только для хоста Windows.  
+Лицензия **GPL v3.0** ([LICENSE](../LICENSE)); подробнее см. [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) и [LICENSES](../LICENSES).

@@ -100,3 +100,13 @@
 "MUFFIN_SPLIT" = "正在为 FAT32 拆分 install.wim：%@";
 "MUFFIN_UEFI_NTFS" = "正在写入 UEFI:NTFS 分区…";
 "MUFFIN_WIMLIB" = "Windows 映像需要 wimlib。请在“终端”中运行：brew install wimlib";
+"MUFFIN_VERIFY_HASH" = "比对哈希值（粘贴预期校验和）";
+"MUFFIN_HASH_MATCH" = "匹配 (%@)";
+"MUFFIN_HASH_MISMATCH" = "不匹配";
+"MUFFIN_COPY" = "复制";
+"MUFFIN_COPIED" = "已复制";
+"MUFFIN_RETRY" = "重试";
+"MUFFIN_COPY_URL" = "复制链接";
+"MUFFIN_PASSES" = "%d 遍";
+"MUFFIN_BAD_BLOCKS_CHECKING" = "正在检查坏块：%@";
+"MUFFIN_ZEROING" = "正在清零设备：%@";

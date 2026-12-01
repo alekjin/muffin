@@ -17,53 +17,106 @@ extension Writer {
         guard let uefiNTFS = Self.resource("uefi-ntfs", "img"), let uefiImage = FileManager.default.contents(atPath: uefiNTFS.path) else {
             throw MuffinError("uefi-ntfs.img resource missing")
         }
-        let label = String((options.label ?? info.volumeLabel ?? "MUFFIN").prefix(32))
-        let wimlib = options.unattend != nil ? try wimlibImagex() : ""
+        let label = Self.ntfsLabel(options.label ?? info.volumeLabel ?? "MUFFIN")
         let mbr = options.scheme == .mbr
+
+        let isoFiles = try Self.listFiles(mounted.root)
+        let isoTotal = isoFiles.reduce(Int64(0)) { $0 + $1.size }
+        let reserve: Int64 = (!mbr && disk.size >= 1024 * 1024 * 1024) ? 256 * 1024 * 1024 : 24 * 1024 * 1024
+        guard isoTotal <= disk.size - reserve else {
+            throw MuffinError("Image contents (\(ByteCountFormatter.string(fromByteCount: isoTotal, countStyle: .file))) are too large for \(disk.label)")
+        }
 
         // 1. Partitions. The main one gets a placeholder FAT32 that mkntfs replaces.
         log("Partitioning \(disk.id) for NTFS + UEFI:NTFS (\(options.scheme.rawValue.uppercased()))...")
         try diskutil("unmountDisk", "force", disk.id)
-        try diskutil("partitionDisk", disk.id, "2", mbr ? "MBR" : "GPT",
-                     "MS-DOS FAT32", "MUFFIN", "R", "MS-DOS FAT16", "UEFI_NTFS", "8M")
-        let parts = try Self.partitions(disk)
-        guard parts.count == 2, parts[1].size >= Int64(uefiImage.count) else {
-            throw MuffinError("Unexpected partition layout on \(disk.id): \(parts)")
+        let main: Part
+        let uefi: Part
+        if mbr {
+            try diskutil("partitionDisk", disk.id, "2", "MBR",
+                         "MS-DOS FAT32", "MUFFIN", "R", "MS-DOS FAT16", "UEFI_NTFS", "16M")
+            let parts = try Self.partitions(disk)
+            guard parts.count == 2, parts[1].size >= Int64(uefiImage.count) else {
+                throw MuffinError("Unexpected MBR partition layout on \(disk.id): \(parts)")
+            }
+            main = parts[0]
+            uefi = parts[1]
+        } else {
+            // On disks >= ~1 GB, diskutil auto-creates a 200 MiB EFI System Partition (ESP);
+            // trying to add a separate 8-32 MiB FAT16 partition at the end fails with -69850/-5344.
+            // Placing UEFI:NTFS directly in that ESP matches UEFI expectations cleanly.
+            try diskutil("partitionDisk", disk.id, "1", "GPT", "MS-DOS FAT32", "MUFFIN", "R")
+            var parts = try Self.partitions(disk)
+            if let esp = parts.first(where: { $0.content == "EFI" }),
+               let data = parts.first(where: { $0.id != esp.id }),
+               esp.size >= Int64(uefiImage.count) {
+                uefi = esp
+                main = data
+            } else {
+                // Small disks (< ~1 GB) omit the auto-ESP: put UEFI_NTFS first, MUFFIN second.
+                try diskutil("partitionDisk", disk.id, "2", "GPT",
+                             "MS-DOS FAT16", "UEFI_NTFS", "16M", "MS-DOS FAT32", "MUFFIN", "R")
+                parts = try Self.partitions(disk)
+                guard parts.count >= 2,
+                      let u = parts.first(where: { $0.volumeName == "UEFI_NTFS" }) ?? parts.first,
+                      let d = parts.first(where: { $0.id != u.id }),
+                      u.size >= Int64(uefiImage.count) else {
+                    throw MuffinError("Unexpected GPT partition layout on \(disk.id): \(parts)")
+                }
+                uefi = u
+                main = d
+            }
         }
         try diskutil("unmountDisk", "force", disk.id)
         try checkCancelled()
 
         // 2. Stage the files Windows customization changes (NTFS can't be mounted read/write on macOS).
         let fm = FileManager.default
-        let staging = fm.temporaryDirectory.appendingPathComponent("muffin-stage-\(UUID().uuidString)")
-        try fm.createDirectory(at: staging.appendingPathComponent("sources"), withIntermediateDirectories: true)
-        defer { try? fm.removeItem(at: staging) }
+        var staging: URL? = nil
+        var shadowedBytes: Int64 = 0
         if let unattend = options.unattend {
+            let dir = fm.temporaryDirectory.appendingPathComponent("muffin-stage-\(UUID().uuidString)")
+            try fm.createDirectory(at: dir.appendingPathComponent("sources"), withIntermediateDirectories: true)
+            staging = dir
             log("Preparing Windows customization...")
-            for rel in ["setup.exe", "sources/appraiserres.dll"] + (unattend.options.needsWinPE ? ["sources/boot.wim"] : []) {
+            var stageRels: [String] = []
+            if unattend.options.contains(.bypassSecureBootTPMRAM) {
+                stageRels += ["setup.exe", "sources/appraiserres.dll"]
+            }
+            if unattend.options.needsWinPE {
+                stageRels.append("sources/boot.wim")
+            }
+            for rel in stageRels {
                 if let src = mounted.find(rel) {
-                    let dst = staging.appendingPathComponent(rel)
+                    let dst = dir.appendingPathComponent(rel)
                     try fm.copyItem(at: src, to: dst)
                     try fm.setAttributes([.posixPermissions: 0o644], ofItemAtPath: dst.path)   // ISO files are read-only
+                    shadowedBytes += Self.fileSize(src)
                 }
             }
-            try customize(dest: staging, installSrc: installSrc, wimlib: wimlib, info: info, unattend: unattend)
+            try customize(dest: dir, installSrc: installSrc, info: info, unattend: unattend)
         }
+        defer { if let staging { try? fm.removeItem(at: staging) } }
 
         // 3. One authorized descriptor for the whole disk; partitions are addressed by offset.
         let fd = try openDevice(disk.rawPath)
         defer { close(fd) }
-        let main = parts[0], uefi = parts[1]
+        let blockSize = max(disk.blockSize, 512)
         log("Formatting \(main.id) as NTFS '\(label)'...")
-        guard cntfs_mkntfs(fd, UInt64(main.offset), UInt64(main.size), label, UInt64(main.offset / 512)) == 0 else {
+        guard cntfs_mkntfs(fd, UInt64(main.offset), UInt64(main.size), UInt32(blockSize),
+                           UInt32(max(options.clusterSize, 0)), label, UInt64(main.offset / Int64(blockSize))) == 0 else {
             throw MuffinError("mkntfs failed")
         }
 
         // 4. Copy: staged (modified) files first, then the ISO; existing files are kept.
-        let total = Self.treeSize(staging) + Self.treeSize(mounted.root)
+        let stagedSize = staging.map { Self.treeSize($0) } ?? 0
+        let total = stagedSize + max(0, isoTotal - shadowedBytes)
         let report = ProgressBox { [progress] bytes in progress(0.97 * Double(bytes) / Double(max(total, 1))) }
         var base: Int64 = 0
-        for (root, what) in [(staging, "customized files"), (mounted.root, "ISO files")] {
+        var copyPasses: [(URL, String)] = []
+        if let staging { copyPasses.append((staging, "customized files")) }
+        copyPasses.append((mounted.root, "ISO files"))
+        for (root, what) in copyPasses {
             log("Copying \(what) to NTFS...")
             report.base = base
             let r = withExtendedLifetime(report) {
@@ -82,10 +135,10 @@ extension Writer {
         guard n == uefiImage.count else { throw MuffinError("Could not write UEFI:NTFS partition") }
         if mbr {
             log("Writing BIOS boot code (Windows 7 MBR + NTFS boot record)...")
-            guard mssys_write_ntfs_bios_boot(fd, UInt32(disk.blockSize), UInt64(main.offset)) == 0 else {
+            guard mssys_write_ntfs_bios_boot(fd, UInt32(blockSize), UInt64(main.offset)) == 0 else {
                 throw MuffinError("Could not write NTFS boot records")
             }
-            try Self.setMBRPartitionType(fd, index: 1, type: 0xEF)   // UEFI:NTFS as an ESP, like Rufus
+            try Self.setMBRPartitionType(fd, blockSize: blockSize, index: 1, type: 0xEF)   // UEFI:NTFS as an ESP, like Rufus
         }
         fsync(fd)
         _ = try? diskutil("mountDisk", disk.id)
@@ -93,8 +146,8 @@ extension Writer {
     }
 
     struct Part: CustomStringConvertible {
-        let id: String, offset: Int64, size: Int64
-        var description: String { "\(id)@\(offset)+\(size)" }
+        let id: String, content: String, volumeName: String?, offset: Int64, size: Int64
+        var description: String { "\(id)(\(content))@\(offset)+\(size)" }
     }
 
     static func partitions(_ disk: Disk) throws -> [Part] {
@@ -102,18 +155,22 @@ extension Writer {
         let parts = ((list["AllDisksAndPartitions"] as? [[String: Any]])?.first?["Partitions"] as? [[String: Any]]) ?? []
         return try parts.compactMap { $0["DeviceIdentifier"] as? String }.map { id in
             let info = try diskutilPlist("info", "-plist", id)
-            return Part(id: id, offset: (info["PartitionMapPartitionOffset"] as? NSNumber)?.int64Value ?? 0,
+            return Part(id: id,
+                        content: (info["Content"] as? String) ?? "",
+                        volumeName: info["VolumeName"] as? String,
+                        offset: (info["PartitionMapPartitionOffset"] as? NSNumber)?.int64Value ?? 0,
                         size: (info["Size"] as? NSNumber)?.int64Value ?? 0)
         }.sorted { $0.offset < $1.offset }
     }
 
-    static func setMBRPartitionType(_ fd: Int32, index: Int, type: UInt8) throws {
-        var sector = [UInt8](repeating: 0, count: 512)
-        guard pread(fd, &sector, 512, 0) == 512, sector[510] == 0x55, sector[511] == 0xAA else {
+    static func setMBRPartitionType(_ fd: Int32, blockSize: Int, index: Int, type: UInt8) throws {
+        let count = max(blockSize, 512)
+        var sector = [UInt8](repeating: 0, count: count)
+        guard pread(fd, &sector, count, 0) == count, sector[510] == 0x55, sector[511] == 0xAA else {
             throw MuffinError("Could not read the MBR")
         }
         sector[0x1BE + 16 * index + 4] = type
-        guard pwrite(fd, sector, 512, 0) == 512 else { throw MuffinError("Could not update the MBR") }
+        guard pwrite(fd, sector, count, 0) == count else { throw MuffinError("Could not update the MBR") }
     }
 
     static func treeSize(_ root: URL) -> Int64 {

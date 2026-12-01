@@ -100,3 +100,13 @@
 "MUFFIN_SPLIT" = "กำลังแบ่ง install.wim สำหรับ FAT32: %@";
 "MUFFIN_UEFI_NTFS" = "กำลังเขียนพาร์ติชัน UEFI:NTFS…";
 "MUFFIN_WIMLIB" = "อิมเมจ Windows ต้องใช้ wimlib ให้รันใน Terminal: brew install wimlib";
+"MUFFIN_VERIFY_HASH" = "Compare hash (paste expected checksum)";
+"MUFFIN_HASH_MATCH" = "Match (%@)";
+"MUFFIN_HASH_MISMATCH" = "Does not match";
+"MUFFIN_COPY" = "Copy";
+"MUFFIN_COPIED" = "Copied";
+"MUFFIN_RETRY" = "Retry";
+"MUFFIN_COPY_URL" = "Copy URL";
+"MUFFIN_PASSES" = "%d pass(es)";
+"MUFFIN_BAD_BLOCKS_CHECKING" = "Checking for bad blocks: %@";
+"MUFFIN_ZEROING" = "Zeroing device: %@";

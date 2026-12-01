@@ -16,16 +16,17 @@ struct MacLayout: View {
                 driveSection
                 imageSection
                 if m.isWindows { windowsSection }
+                if m.boot == .nonBootable { formatSection }
                 advancedSection
             }
             .formStyle(.grouped)
+            .frame(minHeight: 420, idealHeight: 680, maxHeight: 780)
             .disabled(m.busy)
 
             Divider()
             footer.padding(14)
         }
         .frame(width: 520)
-        .frame(minHeight: 600)
     }
 
     // MARK: 1. Drive
@@ -62,12 +63,24 @@ struct MacLayout: View {
                 HStack(spacing: 12) {
                     Image(systemName: m.image == nil ? "arrow.down.doc" : (m.isWindows ? "macwindow" : "opticaldisc"))
                         .font(.system(size: 26)).foregroundStyle(.tint).frame(width: 36)
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: 4) {
                         Text(m.image?.lastPathComponent ?? L("MUFFIN_DROP"))
                             .lineLimit(1).truncationMode(.middle)
                             .foregroundStyle(m.image == nil ? .secondary : .primary)
                         if let desc = m.imageDescription {
                             Text(desc).font(.caption).foregroundStyle(.secondary)
+                            if !imageBadges.isEmpty {
+                                HStack(spacing: 4) {
+                                    ForEach(imageBadges, id: \.self) { badge in
+                                        Text(badge)
+                                            .font(.caption2.weight(.medium))
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 1)
+                                            .background(Capsule().fill(Color.accentColor.opacity(0.14)))
+                                            .foregroundStyle(Color.accentColor)
+                                    }
+                                }
+                            }
                         } else if m.image != nil {
                             ProgressView().controlSize(.mini)
                         }
@@ -78,38 +91,89 @@ struct MacLayout: View {
                         .help(L("MSG_921"))
                 }
                 .padding(.vertical, 6)
-                .background(RoundedRectangle(cornerRadius: 8).strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [5]))
-                    .foregroundStyle(dropTargeted ? Color.accentColor : Color.clear).padding(-4))
+                .padding(.horizontal, 4)
+                .background(
+                    RoundedRectangle(cornerRadius: 8)
+                        .strokeBorder(style: StrokeStyle(lineWidth: dropTargeted ? 1.5 : 1, dash: [5]))
+                        .foregroundStyle(dropTargeted ? Color.accentColor : (m.image == nil ? Color(nsColor: .separatorColor) : Color.clear))
+                        .padding(-4)
+                )
                 .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { m.handleDrop($0) }
             }
         }
+    }
+
+    private var imageBadges: [String] {
+        guard let info = m.info else { return [] }
+        var out: [String] = []
+        if let c = info.compressedFormat { out.append(c.rawValue) }
+        if !info.efiArchs.isEmpty { out.append("UEFI") }
+        if info.hasBootmgr { out.append("BIOS") }
+        if info.needsWimSplit { out.append(">4 GB") }
+        return out
     }
 
     // MARK: 3. Windows options (Rufus' post-START dialog, shown inline)
 
     private var windowsSection: some View {
         Section(L("MSG_327")) {
-            if !m.hasWimlib {
-                Label(L("MUFFIN_WIMLIB"), systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange).textSelection(.enabled)
+            ForEach(wueOptions.prefix(2), id: \.key) {
+                wueToggle(m, L($0.key), $0.flag).toggleStyle(.switch).fixedSize(horizontal: false, vertical: true)
             }
-            ForEach(wueOptions.prefix(2), id: \.key) { wueToggle(m, L($0.key), $0.flag).toggleStyle(.switch) }
             wueToggle(m, L("MSG_333"), .setUser).toggleStyle(.switch)
             if m.wue.contains(.setUser) {
-                TextField(L("MSG_333"), text: $m.username).labelsHidden()
+                HStack(spacing: 6) {
+                    TextField(L("MSG_333"), text: $m.username).labelsHidden()
+                    if Unattend.sanitizedUsername(m.username) == nil {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                    }
+                }
             }
-            ForEach(wueOptions.dropFirst(2), id: \.key) { wueToggle(m, L($0.key), $0.flag).toggleStyle(.switch) }
+            ForEach(wueOptions.dropFirst(2), id: \.key) {
+                wueToggle(m, L($0.key), $0.flag).toggleStyle(.switch).fixedSize(horizontal: false, vertical: true)
+            }
             DisclosureGroup(L("MSG_347")) {
-                ForEach(wueExpertOptions, id: \.key) { wueToggle(m, L($0.key), $0.flag).toggleStyle(.switch) }
+                ForEach(wueExpertOptions, id: \.key) {
+                    wueToggle(m, L($0.key), $0.flag).toggleStyle(.switch).fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
+    }
+
+    // MARK: Non-bootable Format Options
+
+    private var formatSection: some View {
+        Section(L("IDS_FORMAT_OPTIONS_TXT")) {
+            Picker(L("IDS_FILE_SYSTEM_TXT"), selection: $m.fileSystem) {
+                Text(L("MSG_030", "FAT32")).tag(Writer.FileSystem.fat32)
+                Text("exFAT").tag(Writer.FileSystem.exfat)
+                Text("NTFS").tag(Writer.FileSystem.ntfs)
+            }
+            TextField(L("IDS_LABEL_TXT"), text: $m.label)
+            if m.fileSystem == .ntfs {
+                clusterSizePicker
+            }
+        }
+    }
+
+    private var clusterSizePicker: some View {
+        Picker(L("IDS_CLUSTER_SIZE_TXT"), selection: Binding(
+            get: { m.isNTFSActive ? m.clusterSize : 0 },
+            set: { m.clusterSize = $0 }
+        )) {
+            ForEach(Model.clusterSizes, id: \.self) { size in
+                Text(size == 0 ? L("MSG_030", "Auto") : "\(size / 1024) KB").tag(size)
+            }
+        }
+        .disabled(!m.isNTFSActive)
     }
 
     // MARK: Advanced (Rufus' "advanced drive properties" and "format options")
 
     private var advancedSection: some View {
         Section {
-            DisclosureGroup(L("MSG_121", L("MSG_119")), isExpanded: $advancedDrive) {
+            DisclosureGroup(L(advancedDrive ? "MSG_122" : "MSG_121", L("MSG_119")), isExpanded: $advancedDrive) {
                 Picker(L("IDS_PARTITION_TYPE_TXT"), selection: $m.scheme) {
                     Text("GPT").tag(WriteOptions.Scheme.gpt)
                     Text("MBR").tag(WriteOptions.Scheme.mbr)
@@ -121,20 +185,27 @@ struct MacLayout: View {
                     .help(L("MSG_170"))
                     .onChange(of: m.listUSBHardDrives) { _ in m.refreshDisks() }
             }
-            DisclosureGroup(L("MSG_121", L("MSG_120")), isExpanded: $advancedFormat) {
+            DisclosureGroup(L(advancedFormat ? "MSG_122" : "MSG_121", L("MSG_120")), isExpanded: $advancedFormat) {
                 if m.isWindows {
                     Picker(L("IDS_FILE_SYSTEM_TXT"), selection: $m.windowsFS) {
                         Text(L("MSG_030", "FAT32")).tag(WindowsFileSystem.fat32)
                         Text("NTFS").tag(WindowsFileSystem.ntfs)
                     }
-                } else if m.boot == .nonBootable {
-                    Picker(L("IDS_FILE_SYSTEM_TXT"), selection: $m.fileSystem) {
-                        Text(L("MSG_030", "FAT32")).tag(Writer.FileSystem.fat32)
-                        Text("exFAT").tag(Writer.FileSystem.exfat)
-                    }
+                    .onChange(of: m.windowsFS) { _ in m.syncLabelForFileSystem() }
+                    clusterSizePicker
                 }
-                if !m.isDD {
+                if m.boot == .image && !m.isDD {
                     TextField(L("IDS_LABEL_TXT"), text: $m.label)
+                }
+                Toggle(L("IDC_QUICK_FORMAT"), isOn: $m.quickFormat)
+                Toggle(L("IDC_BAD_BLOCKS"), isOn: $m.badBlocks)
+                if m.badBlocks {
+                    Picker("", selection: $m.badBlocksPasses) {
+                        ForEach([1, 2, 4], id: \.self) { n in
+                            Text(L("MUFFIN_PASSES", n)).tag(n)
+                        }
+                    }
+                    .labelsHidden()
                 }
             }
         }

@@ -47,10 +47,3 @@ func plist(_ executable: String, _ arguments: [String]) throws -> [String: Any] 
 @discardableResult
 func diskutil(_ args: String...) throws -> String { try sh("/usr/sbin/diskutil", args) }
 func diskutilPlist(_ args: String...) throws -> [String: Any] { try plist("/usr/sbin/diskutil", args) }
-
-/// Locate wimlib-imagex (Homebrew: `brew install wimlib`).
-func wimlibImagex() throws -> String {
-    let candidates = ["/opt/homebrew/bin/wimlib-imagex", "/usr/local/bin/wimlib-imagex"]
-    if let path = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) { return path }
-    throw MuffinError("wimlib-imagex not found. Install it with: brew install wimlib")
-}

@@ -31,6 +31,8 @@ int muffin_authopen(const char *path, int flags)
 	posix_spawn_file_actions_init(&actions);
 	posix_spawn_file_actions_adddup2(&actions, sv[1], STDOUT_FILENO);
 	posix_spawn_file_actions_addclose(&actions, sv[0]);
+	if (sv[1] != STDOUT_FILENO)
+		posix_spawn_file_actions_addclose(&actions, sv[1]);
 	if (posix_spawn(&pid, argv[0], &actions, NULL, argv, environ) != 0) {
 		posix_spawn_file_actions_destroy(&actions);
 		close(sv[0]);
@@ -59,6 +61,7 @@ int muffin_authopen(const char *path, int flags)
 			memcpy(&fd, CMSG_DATA(cmsg), sizeof(int));
 	}
 	close(sv[0]);
-	waitpid(pid, &status, 0);
+	while (waitpid(pid, &status, 0) < 0 && errno == EINTR)
+		;
 	return fd;
 }

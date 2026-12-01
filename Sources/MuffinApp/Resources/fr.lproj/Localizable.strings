@@ -100,3 +100,13 @@
 "MUFFIN_SPLIT" = "Découpage de install.wim pour FAT32 : %@";
 "MUFFIN_UEFI_NTFS" = "Écriture de la partition UEFI:NTFS…";
 "MUFFIN_WIMLIB" = "Les images Windows nécessitent wimlib. Dans le Terminal, exécutez : brew install wimlib";
+"MUFFIN_VERIFY_HASH" = "Comparer le hachage (coller la somme attendue)";
+"MUFFIN_HASH_MATCH" = "Correspond (%@)";
+"MUFFIN_HASH_MISMATCH" = "Ne correspond pas";
+"MUFFIN_COPY" = "Copier";
+"MUFFIN_COPIED" = "Copié";
+"MUFFIN_RETRY" = "Réessayer";
+"MUFFIN_COPY_URL" = "Copier l'URL";
+"MUFFIN_PASSES" = "%d passe(s)";
+"MUFFIN_BAD_BLOCKS_CHECKING" = "Vérification des blocs défectueux : %@";
+"MUFFIN_ZEROING" = "Mise à zéro du périphérique : %@";

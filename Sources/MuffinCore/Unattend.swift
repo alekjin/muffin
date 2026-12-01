@@ -52,14 +52,20 @@ public struct Unattend: Sendable {
         "Administrator", "Järjestelmänvalvoja", "Administrateur", "Rendszergazda", "Administrador", "Администратор", "Administratör",
         "Guest", "DefaultAccount", "WDAGUtilityAccount", "HelpAssistant", "KRBTGT", "Local", "NONE", "SYSTEM",
     ]
-    /// Rufus' USERNAME_INVALID_CHARS
-    static let invalidUsernameChars = Set("/\\[]:;|=,+*?<>\"")
+    /// Rufus' USERNAME_INVALID_CHARS plus `@` (SAM rejects UPN-style names)
+    static let invalidUsernameChars = Set("/\\[]:;|=,+*?<>\"@")
 
-    /// Sanitized local account name, or nil if unusable (empty or reserved).
+    /// Sanitized local account name (max 20 SAM chars, no trailing dots), or nil if unusable.
     public static func sanitizedUsername(_ raw: String) -> String? {
-        let name = raw.trimmingCharacters(in: .whitespaces)
+        var name = raw.trimmingCharacters(in: .whitespaces)
+        while name.hasSuffix(".") { name.removeLast() }
+        name = name.trimmingCharacters(in: .whitespaces)
+        if name.isEmpty { return nil }
+        name = String(name.map { invalidUsernameChars.contains($0) ? "_" : $0 }.prefix(20))
+        while name.hasSuffix(".") { name.removeLast() }
+        name = name.trimmingCharacters(in: .whitespaces)
         if name.isEmpty || disallowedAccountNames.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) { return nil }
-        return String(name.map { invalidUsernameChars.contains($0) ? "_" : $0 })
+        return name
     }
 
     static let bypassNames = ["BypassTPMCheck", "BypassSecureBootCheck", "BypassRAMCheck"]
@@ -71,7 +77,14 @@ public struct Unattend: Sendable {
     }
 
     public func xml() -> String {
-        let f = options
+        var f = options
+        if f.contains(.forceSMode) && f.contains(.noOnlineAccount) {
+            f.remove(.noOnlineAccount)
+        }
+        let validUser = f.contains(.setUser) ? Self.sanitizedUsername(username) : nil
+        if validUser == nil {
+            f.remove(.setUser)
+        }
         var x = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<unattend xmlns=\"urn:schemas-microsoft-com:unattend\">\n"
 
         if !f.intersection(UnattendOptions.winPE).isEmpty {
@@ -164,7 +177,7 @@ public struct Unattend: Sendable {
             x += "    </component>\n"
             if f.contains(.silentInstall) {
                 x += component("Microsoft-Windows-International-Core-WinPE")
-                x += "      <UILanguage>\(uiLanguage)</UILanguage>\n    </component>\n"
+                x += "      <UILanguage>\(xmlEscape(uiLanguage))</UILanguage>\n    </component>\n"
             }
             x += "  </settings>\n"
         }
@@ -202,7 +215,7 @@ public struct Unattend: Sendable {
                     }
                     x += "      </OOBE>\n"
                 }
-                if f.contains(.setUser), let user = Self.sanitizedUsername(username) {
+                if f.contains(.setUser), let user = validUser {
                     // Empty password: Microsoft wants the Base64 UTF-16 string "Password" for that.
                     x += """
                           <UserAccounts>

@@ -3488,6 +3488,15 @@ static void mkntfs_cleanup(void)
 	/* MUFFIN: reset for the next in-process run (mkntfs_main is called as a library). */
 	g_allocation = NULL;
 	g_num_bad_blocks = 0;
+	g_mft_bitmap_byte_size = 0;
+	g_lcn_bitmap_byte_size = 0;
+	g_dynamic_buf_size = 0;
+	g_mft_size = 0;
+	g_mft_lcn = 0;
+	g_mftmirr_lcn = 0;
+	g_logfile_lcn = 0;
+	g_logfile_size = 0;
+	g_mft_zone_end = 0;
 	free(g_upcaseinfo);	g_upcaseinfo	= NULL;
 }
 

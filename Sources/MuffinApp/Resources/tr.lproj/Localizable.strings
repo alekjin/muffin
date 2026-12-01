@@ -100,3 +100,13 @@
 "MUFFIN_SPLIT" = "install.wim FAT32 için bölünüyor: %@";
 "MUFFIN_UEFI_NTFS" = "UEFI:NTFS bölümü yazılıyor…";
 "MUFFIN_WIMLIB" = "Windows görüntüleri wimlib gerektirir. Terminal'de çalıştırın: brew install wimlib";
+"MUFFIN_VERIFY_HASH" = "Compare hash (paste expected checksum)";
+"MUFFIN_HASH_MATCH" = "Match (%@)";
+"MUFFIN_HASH_MISMATCH" = "Does not match";
+"MUFFIN_COPY" = "Copy";
+"MUFFIN_COPIED" = "Copied";
+"MUFFIN_RETRY" = "Retry";
+"MUFFIN_COPY_URL" = "Copy URL";
+"MUFFIN_PASSES" = "%d pass(es)";
+"MUFFIN_BAD_BLOCKS_CHECKING" = "Checking for bad blocks: %@";
+"MUFFIN_ZEROING" = "Zeroing device: %@";

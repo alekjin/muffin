@@ -100,3 +100,13 @@
 "MUFFIN_SPLIT" = "Jaetaan install.wim FAT32:lle: %@";
 "MUFFIN_UEFI_NTFS" = "Kirjoitetaan UEFI:NTFS-osiota…";
 "MUFFIN_WIMLIB" = "Windows-levykuvat tarvitsevat wimlibin. Suorita Päätteessä: brew install wimlib";
+"MUFFIN_VERIFY_HASH" = "Compare hash (paste expected checksum)";
+"MUFFIN_HASH_MATCH" = "Match (%@)";
+"MUFFIN_HASH_MISMATCH" = "Does not match";
+"MUFFIN_COPY" = "Copy";
+"MUFFIN_COPIED" = "Copied";
+"MUFFIN_RETRY" = "Retry";
+"MUFFIN_COPY_URL" = "Copy URL";
+"MUFFIN_PASSES" = "%d pass(es)";
+"MUFFIN_BAD_BLOCKS_CHECKING" = "Checking for bad blocks: %@";
+"MUFFIN_ZEROING" = "Zeroing device: %@";

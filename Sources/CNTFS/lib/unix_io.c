@@ -56,6 +56,9 @@
 #ifdef HAVE_LINUX_FS_H
 #include <linux/fs.h>
 #endif
+#ifdef __APPLE__
+#include <sys/disk.h>
+#endif
 
 #include "types.h"
 #include "mst.h"
@@ -65,10 +68,11 @@
 #include "misc.h"
 
 #define DEV_FD(dev)	(*(int *)dev->d_private)
-/* MUFFIN: d_private holds the descriptor and, for "fd:N:OFFSET", the partition's byte
-   offset on the whole-disk device, so one authorized descriptor serves every partition. */
-struct muffin_dev { int fd; s64 base; };
+/* MUFFIN: d_private holds the descriptor, partition byte offset ("fd:N:OFFSET"),
+   and detected physical block size for sector-aligned bounce I/O. */
+struct muffin_dev { int fd; s64 base; u32 sector_size; };
 #define DEV_BASE(dev)	(((struct muffin_dev *)dev->d_private)->base)
+#define DEV_SECTOR(dev)	(((struct muffin_dev *)dev->d_private)->sector_size)
 
 /* Define to nothing if not present on this system. */
 #ifndef O_EXCL
@@ -111,17 +115,31 @@ static int ntfs_fsync(int fildes)
 
 
 /*
- * MUFFIN: raw disk devices (/dev/rdiskN) on macOS only accept I/O on 512-byte
- * sector boundaries, but mkntfs writes some metadata unaligned. Unaligned
- * requests go through a sector-aligned bounce buffer (read-modify-write).
+ * MUFFIN: raw disk devices (/dev/rdiskN) on macOS only accept I/O on sector
+ * boundaries (512 or 4096 bytes), but mkntfs writes some metadata unaligned.
+ * Unaligned requests go through a sector-aligned bounce buffer (read-modify-write).
  */
-#define MUFFIN_SECTOR 512
-static s64 muffin_io(int fd, void *buf, s64 count, s64 off, int is_write)
+#define MUFFIN_DEFAULT_SECTOR 512
+static u32 muffin_detect_sector_size(int fd)
 {
-	if (!(off % MUFFIN_SECTOR) && !(count % MUFFIN_SECTOR))
+#ifdef __APPLE__
+	u32 bs = 0;
+	if (ioctl(fd, DKIOCGETBLOCKSIZE, &bs) == 0 && bs >= 512 && (bs & (bs - 1)) == 0)
+		return bs;
+#else
+	(void)fd;
+#endif
+	return MUFFIN_DEFAULT_SECTOR;
+}
+
+static s64 muffin_io(int fd, void *buf, s64 count, s64 off, int is_write, u32 sector)
+{
+	if (sector < MUFFIN_DEFAULT_SECTOR || (sector & (sector - 1)) != 0)
+		sector = MUFFIN_DEFAULT_SECTOR;
+	if (!(off % sector) && !(count % sector))
 		return is_write ? pwrite(fd, buf, count, off) : pread(fd, buf, count, off);
-	s64 start = off - off % MUFFIN_SECTOR;
-	s64 end = (off + count + MUFFIN_SECTOR - 1) / MUFFIN_SECTOR * MUFFIN_SECTOR;
+	s64 start = off - off % sector;
+	s64 end = (off + count + sector - 1) / sector * sector;
 	u8 *tmp = malloc(end - start);
 	if (!tmp)
 		return -1;
@@ -174,6 +192,7 @@ static int ntfs_device_unix_io_open(struct ntfs_device *dev, int flags)
 			dev->d_private = NULL;
 			return -1;
 		}
+		DEV_SECTOR(dev) = muffin_detect_sector_size(DEV_FD(dev));
 		if ((flags & O_RDWR) != O_RDWR)
 			NDevSetReadOnly(dev);
 		NDevSetOpen(dev);
@@ -238,6 +257,7 @@ static int ntfs_device_unix_io_open(struct ntfs_device *dev, int flags)
 		goto err_out;
 	}
 	
+	DEV_SECTOR(dev) = muffin_detect_sector_size(DEV_FD(dev));
 	NDevSetOpen(dev);
 	return 0;
 err_out:
@@ -319,7 +339,7 @@ static s64 ntfs_device_unix_io_read(struct ntfs_device *dev, void *buf,
 		s64 count)
 {
 	s64 pos = lseek(DEV_FD(dev), 0, SEEK_CUR);
-	s64 r = pos < 0 ? -1 : muffin_io(DEV_FD(dev), buf, count, pos, 0);
+	s64 r = pos < 0 ? -1 : muffin_io(DEV_FD(dev), buf, count, pos, 0, DEV_SECTOR(dev));
 	if (r > 0)
 		lseek(DEV_FD(dev), pos + r, SEEK_SET);
 	return r;
@@ -344,7 +364,7 @@ static s64 ntfs_device_unix_io_write(struct ntfs_device *dev, const void *buf,
 	}
 	NDevSetDirty(dev);
 	s64 pos = lseek(DEV_FD(dev), 0, SEEK_CUR);
-	s64 r = pos < 0 ? -1 : muffin_io(DEV_FD(dev), (void *)buf, count, pos, 1);
+	s64 r = pos < 0 ? -1 : muffin_io(DEV_FD(dev), (void *)buf, count, pos, 1, DEV_SECTOR(dev));
 	if (r > 0)
 		lseek(DEV_FD(dev), pos + r, SEEK_SET);
 	return r;
@@ -364,7 +384,7 @@ static s64 ntfs_device_unix_io_write(struct ntfs_device *dev, const void *buf,
 static s64 ntfs_device_unix_io_pread(struct ntfs_device *dev, void *buf,
 		s64 count, s64 offset)
 {
-	return muffin_io(DEV_FD(dev), buf, count, offset + DEV_BASE(dev), 0);
+	return muffin_io(DEV_FD(dev), buf, count, offset + DEV_BASE(dev), 0, DEV_SECTOR(dev));
 }
 
 /**
@@ -386,7 +406,7 @@ static s64 ntfs_device_unix_io_pwrite(struct ntfs_device *dev, const void *buf,
 		return -1;
 	}
 	NDevSetDirty(dev);
-	return muffin_io(DEV_FD(dev), (void *)buf, count, offset + DEV_BASE(dev), 1);
+	return muffin_io(DEV_FD(dev), (void *)buf, count, offset + DEV_BASE(dev), 1, DEV_SECTOR(dev));
 }
 
 /**

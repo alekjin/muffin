@@ -14,6 +14,14 @@ struct MuffinApp: App {
     @AppStorage(languageKey) private var language = ""
 
     init() {
+        #if DEBUG
+        if let idx = CommandLine.arguments.firstIndex(of: "--ui-audit") {
+            let outDir = idx + 1 < CommandLine.arguments.count ? CommandLine.arguments[idx + 1] : "/tmp/muffin-ui-snapshots"
+            NSApplication.shared.setActivationPolicy(.accessory)
+            let code = UIAudit.run(outputDir: outDir)
+            exit(code)
+        }
+        #endif
         // Needed when launched as a bare SwiftPM executable (no .app bundle).
         NSApplication.shared.setActivationPolicy(.regular)
         NSApplication.shared.activate(ignoringOtherApps: true)
@@ -26,7 +34,9 @@ struct MuffinApp: App {
         .windowResizability(.contentSize)
         .commands {
             CommandGroup(replacing: .help) {
-                Button(L("IDC_ABOUT_LICENSE") + " / Third-Party Notices") { openNotices() }
+                Button(L("IDC_ABOUT_LICENSE") + " / Third-Party Notices") {
+                    NotificationCenter.default.post(name: .openMuffinLicense, object: nil)
+                }
             }
             CommandGroup(after: .toolbar) {
                 Picker(L("MUFFIN_LAYOUT"), selection: $layout) {
@@ -54,10 +64,36 @@ struct MuffinApp: App {
     }
 }
 
-func openNotices() {
+extension Notification.Name {
+    static let openMuffinLicense = Notification.Name("openMuffinLicense")
+}
+
+func noticesText() -> String {
+    if let url = Bundle.main.url(forResource: "THIRD_PARTY_NOTICES", withExtension: "md"),
+       let s = try? String(contentsOf: url, encoding: .utf8) {
+        return s
+    }
+    return """
+    MUFFIN 0.4.0 — Mac USB Flash & Format INstaller
+    License: GNU General Public License v3.0 (GPL-3.0-or-later)
+
+    Third-Party Components:
+    • Rufus (https://github.com/pbatard/rufus) by Pete Batard — GPL-3.0-or-later
+    • Rufus translations (res/loc/rufus.loc) by the Rufus translators — GPL-3.0-or-later
+    • Fido (https://github.com/pbatard/Fido) by Pete Batard — GPL-3.0-or-later
+    • UEFI:NTFS (https://github.com/pbatard/uefi-ntfs) by Pete Batard — GPL-2.0-or-later / GPL-3.0-or-later
+    • ms-sys (https://ms-sys.sourceforge.net/) by Henrik Carlqvist — GPL-2.0-or-later
+    • ntfs-3g / mkntfs (https://github.com/tuxera/ntfs-3g) by Tuxera — LGPL-2.0-or-later / GPL-2.0-or-later
+    • wimlib 1.14.5 (https://wimlib.net) by Eric Biggers — GPL-3.0-or-later / LGPL-3.0-or-later
+    """
+}
+
+func openNotices(fallbackShowLicense: (() -> Void)? = nil) {
     // Shipped in Contents/Resources by scripts/bundle.sh
     if let url = Bundle.main.url(forResource: "THIRD_PARTY_NOTICES", withExtension: "md") {
         NSWorkspace.shared.open(url)
+    } else {
+        fallbackShowLicense?()
     }
 }
 
@@ -74,7 +110,14 @@ struct Phase: Equatable {
 }
 
 /// Cancel flag readable from background work.
-final class CancelFlag: @unchecked Sendable { var value = false }
+final class CancelFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _value = false
+    var value: Bool {
+        get { lock.lock(); defer { lock.unlock() }; return _value }
+        set { lock.lock(); _value = newValue; lock.unlock() }
+    }
+}
 
 @MainActor
 final class Model: ObservableObject {
@@ -90,6 +133,10 @@ final class Model: ObservableObject {
     @Published var label = ""
     @Published var fileSystem: Writer.FileSystem = .fat32
     @Published var windowsFS: WindowsFileSystem = .fat32
+    @Published var clusterSize = 0
+    @Published var quickFormat = true
+    @Published var badBlocks = false
+    @Published var badBlocksPasses = 1
     // Windows User Experience
     @Published var wue: UnattendOptions = .rufusDefault
     @Published var username = NSUserName()
@@ -108,12 +155,27 @@ final class Model: ObservableObject {
     @Published var showLog = false
     @Published var showAbout = false
     @Published var showDownload = false
+    @Published var showLicense = false
+    @Published var errorMessage: String?
 
     private var writer: Writer?
     private var downloadTask: Task<Void, Never>?
     private let cancelFlag = CancelFlag()
     private var timer: Timer?
     private var diskWatcher: Timer?
+    private var refreshingDisks = false
+    private var lastAutoLabel = ""
+
+    deinit {
+        diskWatcher?.invalidate()
+        timer?.invalidate()
+    }
+
+    static let clusterSizes = [0, 4096, 8192, 16384, 32768, 65536]
+
+    var isNTFSActive: Bool {
+        (isWindows && windowsFS == .ntfs) || (boot == .nonBootable && fileSystem == .ntfs)
+    }
 
     var disk: Disk? { disks.first { $0.id == diskID } }
     var isWindows: Bool { boot == .image && info?.isWindows == true }
@@ -121,10 +183,6 @@ final class Model: ObservableObject {
     var targetSystem: String { isDD ? L("MSG_033") : scheme == .gpt ? L("MSG_032") : L("MSG_031") }
     var canStart: Bool { !busy && disk != nil && (boot == .nonBootable || info != nil) }
     var isReady: Bool { phase == .ready }
-    /// Windows mode needs wimlib-imagex (Homebrew) for the split and boot.wim edits.
-    var hasWimlib: Bool {
-        ["/opt/homebrew/bin/wimlib-imagex", "/usr/local/bin/wimlib-imagex"].contains { FileManager.default.isExecutableFile(atPath: $0) }
-    }
     var elapsedText: String { Duration.seconds(Int(elapsed)).formatted(.time(pattern: .hourMinuteSecond(padHourToLength: 2))) }
 
     var statusText: String {
@@ -137,19 +195,31 @@ final class Model: ObservableObject {
     /// Image summary in the UI language.
     var imageDescription: String? {
         guard let info else { return nil }
-        let kind = info.isWindows ? "Windows" : L("MSG_036")
+        let kind: String
+        if info.isWindows { kind = "Windows" }
+        else if let compressed = info.compressedFormat { kind = "\(L("MSG_095")) (\(compressed.rawValue))" }
+        else { kind = L("MSG_036") }
         return L("MSG_274", kind) + " · " + ByteCountFormatter.string(fromByteCount: info.size, countStyle: .file)
     }
 
     func refreshDisks() {
-        let list = (try? Disk.list(all: listUSBHardDrives)) ?? []
-        if list != disks { disks = list }
-        if disk == nil { diskID = disks.first?.id }
+        guard !refreshingDisks else { return }
+        refreshingDisks = true
+        let all = listUSBHardDrives
+        Task.detached {
+            let list = (try? Disk.list(all: all)) ?? []
+            await MainActor.run {
+                self.refreshingDisks = false
+                if list != self.disks { self.disks = list }
+                if self.disk == nil { self.diskID = self.disks.first?.id }
+            }
+        }
     }
 
     /// Plugging a stick in shows up without pressing anything.
     func watchDisks() {
         refreshDisks()
+        diskWatcher?.invalidate()
         diskWatcher = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in
             Task { @MainActor in if !self.busy { self.refreshDisks() } }
         }
@@ -157,21 +227,41 @@ final class Model: ObservableObject {
 
     func append(_ line: String) { log.append(line) }
 
+    private func defaultLabel(for info: ImageInfo) -> String {
+        let raw = info.volumeLabel ?? "MUFFIN"
+        return (info.isWindows && windowsFS == .ntfs) ? Writer.ntfsLabel(raw) : Writer.fatLabel(raw)
+    }
+
+    func syncLabelForFileSystem() {
+        guard let info, info.isWindows else { return }
+        let target = defaultLabel(for: info)
+        if label.isEmpty || label == lastAutoLabel {
+            label = target
+        } else if windowsFS == .fat32 {
+            label = Writer.fatLabel(label)
+        }
+        lastAutoLabel = target
+    }
+
     func choose(_ url: URL) {
         boot = .image
         image = url
         info = nil
         finishedDisk = nil
         background({ try ImageInfo.inspect(url) }) { result in
+            guard self.image == url else { return }
             switch result {
             case .success(let info):
                 self.info = info
-                self.label = Writer.fatLabel(info.volumeLabel ?? "MUFFIN")
+                let auto = self.defaultLabel(for: info)
+                self.label = auto
+                self.lastAutoLabel = auto
                 self.scheme = .gpt
                 self.append("Image: \(info.summary)")
             case .failure(let error):
                 self.info = nil
                 self.append("ERROR: \(error)")
+                self.errorMessage = error.localizedDescription
             }
         }
     }
@@ -208,8 +298,12 @@ final class Model: ObservableObject {
             progress = 1
             finishedDisk = wroteDisk
         case .failure(let error):
-            phase = cancelFlag.value ? .cancelled : .failed
+            let wasCancelled = cancelFlag.value || (error is CancellationError) || ((error as? URLError)?.code == .cancelled)
+            phase = wasCancelled ? .cancelled : .failed
             append("ERROR: \(error)")
+            if !wasCancelled {
+                errorMessage = error.localizedDescription
+            }
         }
         refreshDisks()
     }
@@ -217,6 +311,8 @@ final class Model: ObservableObject {
     /// Writer log lines (English) mapped to Rufus' localized status messages.
     static func phase(for line: String) -> Phase? {
         func has(_ s: String) -> Bool { line.contains(s) }
+        if line.hasPrefix("Checking bad blocks") { return Phase(key: "MUFFIN_BAD_BLOCKS_CHECKING") }
+        if line.hasPrefix("Zeroing") { return Phase(key: "MUFFIN_ZEROING") }
         if line.hasPrefix("Formatting") { return Phase(key: "MSG_222", arg: has("NTFS") ? "NTFS" : has("ExFAT") ? "exFAT" : "FAT32") }
         if line.hasPrefix("Partitioning") { return Phase(key: "MSG_238", arg: has("(MBR)") ? "MBR" : "GPT") }
         if line.hasPrefix("Copying") { return Phase(key: "MSG_231") }
@@ -249,10 +345,22 @@ final class Model: ObservableObject {
     func start() {
         guard let disk else { return }
         let target = disk.id
+        let passes = badBlocks ? badBlocksPasses : 0
         if boot == .nonBootable {
-            let (fs, label, scheme, log) = (fileSystem, self.label, self.scheme, logLine)
-            begin(Phase(key: "MSG_222", arg: fs == .fat32 ? "FAT32" : "exFAT"))
-            background({ try Writer.format(target, fileSystem: fs, label: label, scheme: scheme, log: log) }) {
+            let (fs, label, scheme, cluster, quick, log, progress, flag) = (
+                fileSystem, self.label, self.scheme, clusterSize, quickFormat, logLine, setProgress, cancelFlag
+            )
+            let initial = passes > 0
+                ? Phase(key: "MUFFIN_BAD_BLOCKS_CHECKING")
+                : !quick ? Phase(key: "MUFFIN_ZEROING")
+                : Phase(key: "MSG_222", arg: fs.rawValue)
+            begin(initial)
+            background({
+                try Writer.format(target, fileSystem: fs, label: label, scheme: scheme,
+                                  clusterSize: fs == .ntfs ? cluster : 0,
+                                  quickFormat: quick, badBlocksPasses: passes,
+                                  cancelled: { flag.value }, log: log, progress: progress)
+            }) {
                 self.finish($0, wroteDisk: target)
             }
             return
@@ -262,6 +370,9 @@ final class Model: ObservableObject {
         options.scheme = scheme
         options.label = label.isEmpty ? nil : label
         options.windowsFileSystem = windowsFS
+        options.clusterSize = windowsFS == .ntfs ? clusterSize : 0
+        options.quickFormat = quickFormat
+        options.badBlocksPasses = passes
         if isWindows {
             var o = wue
             if o.contains(.setUser) && Unattend.sanitizedUsername(username) == nil { o.remove(.setUser) }
@@ -269,7 +380,11 @@ final class Model: ObservableObject {
         }
         let writer = Writer(image: image, target: target, options: options, log: logLine, progress: setProgress)
         self.writer = writer
-        begin(Phase(key: isWindows ? "MSG_231" : "MSG_261"))
+        let initial = passes > 0
+            ? Phase(key: "MUFFIN_BAD_BLOCKS_CHECKING")
+            : !quickFormat ? Phase(key: "MUFFIN_ZEROING")
+            : Phase(key: isWindows ? "MSG_231" : "MSG_261")
+        begin(initial)
         background({ try writer.run() }) { self.finish($0, wroteDisk: target) }
     }
 
@@ -301,9 +416,9 @@ final class Model: ObservableObject {
 
     func computeHashes() {
         guard let image else { return }
-        let progress = setProgress
+        let (progress, flag) = (setProgress, cancelFlag)
         begin(Phase(key: "MSG_271"))
-        background({ try imageHashes(image, progress: progress) }) { result in
+        background({ try imageHashes(image, cancelled: { flag.value }, progress: progress) }) { result in
             if case .success(let h) = result { self.hashes = h }
             self.finish(result.map { _ in () })
         }
@@ -311,14 +426,22 @@ final class Model: ObservableObject {
 
     func eject() {
         guard let id = finishedDisk else { return }
-        background({ _ = try? Process.run(URL(fileURLWithPath: "/usr/sbin/diskutil"), arguments: ["eject", id]).waitUntilExit() }) { _ in
-            self.finishedDisk = nil
+        background({ try Disk.eject(id) }) { result in
+            switch result {
+            case .success:
+                self.append("Ejected \(id).")
+                self.finishedDisk = nil
+            case .failure(let error):
+                self.append("ERROR: \(error)")
+                self.errorMessage = error.localizedDescription
+            }
             self.refreshDisks()
         }
     }
 
     func cancel() {
         cancelFlag.value = true
+        if busy { phase = Phase(key: "MSG_201") }
         writer?.cancel()
         downloadTask?.cancel()
     }
@@ -327,14 +450,20 @@ final class Model: ObservableObject {
 
     func pickImage() {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.diskImage, UTType(filenameExtension: "iso"), UTType(filenameExtension: "img")].compactMap { $0 }
+        panel.allowedContentTypes = [
+            .diskImage, .gzip, .bz2, .zip,
+            UTType(filenameExtension: "iso"),
+            UTType(filenameExtension: "img"),
+            UTType(filenameExtension: "xz"),
+        ].compactMap { $0 }
         panel.allowsOtherFileTypes = true
         if panel.runModal() == .OK, let url = panel.url { choose(url) }
     }
 
     func pickSaveDrive() {
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "\(disk?.name ?? "drive").img"
+        let rawName = (disk?.name ?? "drive").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: ":", with: "_")
+        panel.nameFieldStringValue = "\(rawName).img"
         if panel.runModal() == .OK, let url = panel.url { saveDrive(to: url) }
     }
 
@@ -376,18 +505,27 @@ struct ContentView: View {
         .sheet(isPresented: $m.showWUE) { WUESheet(m: m) }
         .sheet(isPresented: $m.showLog) { LogSheet(m: m) }
         .sheet(isPresented: $m.showDownload) { DownloadSheet(m: m) }
+        .sheet(isPresented: $m.showLicense) { LicenseSheet(m: m) }
         .sheet(isPresented: Binding(get: { m.hashes != nil }, set: { if !$0 { m.hashes = nil } })) { HashSheet(m: m) }
+        .onReceive(NotificationCenter.default.publisher(for: .openMuffinLicense)) { _ in
+            openNotices(fallbackShowLicense: { m.showLicense = true })
+        }
         .alert("MUFFIN", isPresented: $m.confirmErase) {
             Button(L("IDOK"), role: .destructive) { m.start() }
             Button(L("MSG_007"), role: .cancel) {}
         } message: {
             Text(L("MSG_003", m.disk?.label ?? ""))
         }
-        .alert(L("IDD_ABOUTBOX"), isPresented: $m.showAbout) {
-            Button(L("IDC_ABOUT_LICENSE")) { openNotices() }
+        .alert(L("MSG_042"), isPresented: Binding(get: { m.errorMessage != nil }, set: { if !$0 { m.errorMessage = nil } })) {
             Button(L("IDOK"), role: .cancel) {}
         } message: {
-            Text("MUFFIN 0.3.0 · Mac USB Flash & Format INstaller\n\nBased on Rufus, Fido and UEFI:NTFS by Pete Batard (GPLv3), ms-sys by Henrik Carlqvist (GPLv2+) and ntfs-3g by Tuxera (LGPLv2+/GPLv2+). Uses wimlib by Eric Biggers. Translations from the Rufus project.\n\nGNU GPL v3")
+            Text(m.errorMessage ?? "")
+        }
+        .alert(L("IDD_ABOUTBOX"), isPresented: $m.showAbout) {
+            Button(L("IDC_ABOUT_LICENSE")) { openNotices(fallbackShowLicense: { m.showLicense = true }) }
+            Button(L("IDOK"), role: .cancel) {}
+        } message: {
+            Text("MUFFIN 0.4.0 · Mac USB Flash & Format INstaller\n\nBased on Rufus, Fido and UEFI:NTFS by Pete Batard (GPLv3), ms-sys by Henrik Carlqvist (GPLv2+), ntfs-3g by Tuxera (LGPLv2+/GPLv2+) and wimlib 1.14.5 by Eric Biggers (GPLv3+/LGPLv3+). Translations from the Rufus project.\n\nGNU GPL v3")
         }
     }
 }
@@ -397,7 +535,15 @@ struct ContentView: View {
 func wueToggle(_ m: Model, _ title: String, _ flag: UnattendOptions) -> some View {
     Toggle(title, isOn: Binding(
         get: { m.wue.contains(flag) },
-        set: { if $0 { m.wue.insert(flag) } else { m.wue.remove(flag) } }))
+        set: { on in
+            if on {
+                m.wue.insert(flag)
+                if flag == .forceSMode { m.wue.remove(.noOnlineAccount) }
+                else if flag == .noOnlineAccount { m.wue.remove(.forceSMode) }
+            } else {
+                m.wue.remove(flag)
+            }
+        }))
 }
 
 /// Windows options in Rufus' order, with Rufus' (translated) wording. Local account is handled separately.
@@ -429,7 +575,9 @@ struct StatusBar: View {
                     .frame(width: geo.size.width * min(max(fraction, 0), 1))
                 RoundedRectangle(cornerRadius: 4).strokeBorder(Color(nsColor: .separatorColor))
                 Text(text).font(.callout.weight(.semibold)).lineLimit(1)
+                    .foregroundStyle(.primary)
                     .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 6)
             }
         }
         .frame(height: 24)

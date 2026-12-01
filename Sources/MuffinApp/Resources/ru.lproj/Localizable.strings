@@ -100,3 +100,13 @@
 "MUFFIN_SPLIT" = "Разделение install.wim для FAT32: %@";
 "MUFFIN_UEFI_NTFS" = "Запись раздела UEFI:NTFS…";
 "MUFFIN_WIMLIB" = "Для образов Windows нужен wimlib. В Терминале выполните: brew install wimlib";
+"MUFFIN_VERIFY_HASH" = "Сравнить хеш (вставьте ожидаемую сумму)";
+"MUFFIN_HASH_MATCH" = "Совпадает (%@)";
+"MUFFIN_HASH_MISMATCH" = "Не совпадает";
+"MUFFIN_COPY" = "Копировать";
+"MUFFIN_COPIED" = "Скопировано";
+"MUFFIN_RETRY" = "Повторить";
+"MUFFIN_COPY_URL" = "Копировать URL";
+"MUFFIN_PASSES" = "%d проход(ов)";
+"MUFFIN_BAD_BLOCKS_CHECKING" = "Проверка плохих блоков: %@";
+"MUFFIN_ZEROING" = "Заполнение нулями: %@";

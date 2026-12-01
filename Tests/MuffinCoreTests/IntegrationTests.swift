@@ -1,4 +1,6 @@
 import CMuffin
+import Compression
+import CWim
 import Foundation
 @testable import MuffinCore
 import XCTest
@@ -9,8 +11,6 @@ final class IntegrationTests: XCTestCase {
     var attached: [String] = []
 
     override func setUpWithError() throws {
-        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: "/opt/homebrew/bin/wimlib-imagex")
-            || FileManager.default.isExecutableFile(atPath: "/usr/local/bin/wimlib-imagex"), "needs wimlib")
         work = FileManager.default.temporaryDirectory.appendingPathComponent("muffin-it-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
     }
@@ -22,7 +22,11 @@ final class IntegrationTests: XCTestCase {
 
     // MARK: fixtures
 
-    func wimlib(_ args: String...) throws { try sh(try wimlibImagex(), args) }
+    private func cwimCall(_ body: (UnsafeMutablePointer<CChar>, Int32) -> Int32) throws {
+        var err = [CChar](repeating: 0, count: 512)
+        let r = err.withUnsafeMutableBufferPointer { body($0.baseAddress!, Int32($0.count)) }
+        if r != 0 { throw MuffinError(String(cString: err)) }
+    }
 
     /// A Windows-like ISO: bootmgr, EFI loader, 2-image boot.wim, install.wim with random data, setup.exe (x64 PE).
     func makeWindowsISO(installMiB: Int = 24, build: Int = 26100) throws -> URL {
@@ -47,12 +51,12 @@ final class IntegrationTests: XCTestCase {
         try random.write(to: p2.appendingPathComponent("big.bin"))
 
         let boot = root.appendingPathComponent("sources/boot.wim").path
-        try wimlib("capture", p1.path, boot, "Microsoft Windows PE")
-        try wimlib("append", p2.path, boot, "Microsoft Windows Setup")
-        try wimlib("info", boot, "2", "--image-property", "WINDOWS/LANGUAGES/DEFAULT=ko-KR")
+        try cwimCall { cwim_capture(p1.path, boot, "Microsoft Windows PE", 0, 0, $0, $1) }
+        try cwimCall { cwim_capture(p2.path, boot, "Microsoft Windows Setup", 0, 1, $0, $1) }
+        try cwimCall { cwim_set_property(boot, 2, "WINDOWS/LANGUAGES/DEFAULT", "ko-KR", $0, $1) }
         let install = root.appendingPathComponent("sources/install.wim").path
-        try wimlib("capture", p2.path, install, "Windows 11 Pro", "--compress=none")
-        try wimlib("info", install, "1", "--image-property", "WINDOWS/VERSION/BUILD=\(build)")
+        try cwimCall { cwim_capture(p2.path, install, "Windows 11 Pro", 1, 0, $0, $1) }
+        try cwimCall { cwim_set_property(install, 1, "WINDOWS/VERSION/BUILD", "\(build)", $0, $1) }
 
         // Real ISOs hand out read-only files; make the fixture do the same.
         for rel in ["setup.exe", "sources/boot.wim", "sources/appraiserres.dll"] {
@@ -68,6 +72,17 @@ final class IntegrationTests: XCTestCase {
     func makeTargetDisk(mib: Int) throws -> String {
         let dmg = work.appendingPathComponent("target-\(attached.count).dmg")
         try sh("/usr/bin/hdiutil", ["create", "-size", "\(mib)m", "-layout", "NONE", "-type", "UDIF", dmg.path])
+        return try attachRawTarget(dmg)
+    }
+
+    /// Sparse blank disk image for large-capacity partitioning tests without allocating multi-GB blocks.
+    func makeSparseTargetDisk(size: String) throws -> String {
+        let dmg = work.appendingPathComponent("target-\(attached.count).sparseimage")
+        try sh("/usr/bin/hdiutil", ["create", "-size", size, "-layout", "NONE", "-type", "SPARSE", dmg.path])
+        return try attachRawTarget(dmg)
+    }
+
+    private func attachRawTarget(_ dmg: URL) throws -> String {
         let out = try sh("/usr/bin/hdiutil", ["attach", "-nomount", "-noverify", dmg.path])
         let dev = try XCTUnwrap(out.split(separator: " ").first.map(String.init))
         attached.append(dev)
@@ -125,7 +140,7 @@ final class IntegrationTests: XCTestCase {
         let swms = try fm.contentsOfDirectory(atPath: vol.appendingPathComponent("sources").path).filter { $0.hasSuffix(".swm") }
         XCTAssertGreaterThanOrEqual(swms.count, 2, "\(swms)")
         // Split parts must still form a valid WIM.
-        try wimlib("verify", vol.appendingPathComponent("sources/install.swm").path, "--ref=\(vol.path)/sources/install*.swm")
+        try cwimCall { cwim_verify(vol.appendingPathComponent("sources/install.swm").path, "\(vol.path)/sources/install*.swm", $0, $1) }
 
         // appraiserres.dll placeholder + setup.exe wrapper (build >= 26000)
         XCTAssertEqual(Writer.fileSize(vol.appendingPathComponent("sources/appraiserres.dll")), 0)
@@ -134,7 +149,7 @@ final class IntegrationTests: XCTestCase {
 
         // Autounattend.xml injected at the root of boot.wim index 2, with the language from boot.wim
         let out = work.appendingPathComponent("extract")
-        try wimlib("extract", vol.appendingPathComponent("sources/boot.wim").path, "2", "/Autounattend.xml", "--dest-dir=\(out.path)")
+        try cwimCall { cwim_extract_file(vol.appendingPathComponent("sources/boot.wim").path, 2, "/Autounattend.xml", out.path, $0, $1) }
         let xml = try String(contentsOf: out.appendingPathComponent("Autounattend.xml"), encoding: .utf8)
         XCTAssertTrue(xml.contains("BypassTPMCheck"))
         XCTAssertTrue(xml.contains("<Name>muffin</Name>"))
@@ -168,9 +183,9 @@ final class IntegrationTests: XCTestCase {
         XCTAssertEqual(mssys_check_bios_boot(fd, 512, UInt64(offset)), 1)
     }
 
-    func testWindowsNTFS(scheme: WriteOptions.Scheme) throws {
+    func testWindowsNTFS(scheme: WriteOptions.Scheme, diskSize: String? = nil) throws {
         let iso = try makeWindowsISO(installMiB: 8)
-        let disk = try makeTargetDisk(mib: 200)
+        let disk = try diskSize.map { try makeSparseTargetDisk(size: $0) } ?? makeTargetDisk(mib: 200)
         var options = WriteOptions(mode: .windows)
         options.allowVirtual = true
         options.scheme = scheme
@@ -183,12 +198,17 @@ final class IntegrationTests: XCTestCase {
 
         let parts = try Writer.partitions(Disk.info(disk))
         XCTAssertEqual(parts.count, 2)
+        let uefiPart = (scheme == .mbr) ? parts[1] : parts[0]
+        let ntfsPart = (scheme == .mbr) ? parts[0] : parts[1]
+        if scheme == .gpt && diskSize == "8g" {
+            XCTAssertEqual(uefiPart.content, "EFI")
+        }
         // macOS mounts NTFS read-only: enough to check what Windows Setup will see.
-        _ = try? diskutil("mount", "readOnly", parts[0].id)
-        var info = try diskutilPlist("info", "-plist", parts[0].id)
+        _ = try? diskutil("mount", "readOnly", ntfsPart.id)
+        var info = try diskutilPlist("info", "-plist", ntfsPart.id)
         for _ in 0..<20 where (info["MountPoint"] as? String ?? "").isEmpty {   // NTFS mounts asynchronously
             Thread.sleep(forTimeInterval: 0.5)
-            info = try diskutilPlist("info", "-plist", parts[0].id)
+            info = try diskutilPlist("info", "-plist", ntfsPart.id)
         }
         XCTAssertEqual(info["FilesystemType"] as? String, "ntfs")
         let mount = try XCTUnwrap(info["MountPoint"] as? String)
@@ -199,22 +219,22 @@ final class IntegrationTests: XCTestCase {
         XCTAssertTrue(fm.fileExists(atPath: vol.appendingPathComponent("efi/boot/bootx64.efi").path))
         XCTAssertEqual(Writer.fileSize(vol.appendingPathComponent("sources/appraiserres.dll")), 0)
         XCTAssertTrue(fm.fileExists(atPath: vol.appendingPathComponent("setup.dll").path))
-        try wimlib("verify", vol.appendingPathComponent("sources/install.wim").path)
-        let out = work.appendingPathComponent("extract-\(scheme.rawValue)")
-        try wimlib("extract", vol.appendingPathComponent("sources/boot.wim").path, "2", "/Autounattend.xml", "--dest-dir=\(out.path)")
+        try cwimCall { cwim_verify(vol.appendingPathComponent("sources/install.wim").path, nil, $0, $1) }
+        let out = work.appendingPathComponent("extract-\(scheme.rawValue)-\(diskSize ?? "200m")")
+        try cwimCall { cwim_extract_file(vol.appendingPathComponent("sources/boot.wim").path, 2, "/Autounattend.xml", out.path, $0, $1) }
         XCTAssertTrue(try String(contentsOf: out.appendingPathComponent("Autounattend.xml"), encoding: .utf8).contains("BypassTPMCheck"))
 
         // UEFI:NTFS partition holds Rufus' image byte for byte.
         let img = try Data(contentsOf: try XCTUnwrap(Writer.resource("uefi-ntfs", "img")))
         let h = try FileHandle(forReadingFrom: URL(fileURLWithPath: "/dev/r\(disk)"))
         defer { try? h.close() }
-        try h.seek(toOffset: UInt64(parts[1].offset))
+        try h.seek(toOffset: UInt64(uefiPart.offset))
         XCTAssertEqual(try h.read(upToCount: img.count), img)
 
         if scheme == .mbr {
             let fd = open("/dev/r\(disk)", O_RDONLY)
             defer { close(fd) }
-            XCTAssertEqual(mssys_check_ntfs_bios_boot(fd, 512, UInt64(parts[0].offset)), 1)
+            XCTAssertEqual(mssys_check_ntfs_bios_boot(fd, 512, UInt64(ntfsPart.offset)), 1)
             var mbr = [UInt8](repeating: 0, count: 512)
             XCTAssertEqual(pread(fd, &mbr, 512, 0), 512)
             XCTAssertEqual(mbr[0x1C2], 0x07)
@@ -223,7 +243,36 @@ final class IntegrationTests: XCTestCase {
     }
 
     func testWindowsNTFSGPT() throws { try testWindowsNTFS(scheme: .gpt) }
+    func testWindowsNTFSGPTLargeDisk() throws { try testWindowsNTFS(scheme: .gpt, diskSize: "8g") }
     func testWindowsNTFSMBR() throws { try testWindowsNTFS(scheme: .mbr) }
+
+    func testFormatExFATWithEmptyAndLongLabel() throws {
+        let disk = try makeTargetDisk(mib: 32)
+        try Writer.format(disk, fileSystem: .exfat, label: "", scheme: .gpt, allowVirtual: true, log: { _ in })
+        try Writer.format(disk, fileSystem: .exfat, label: "123456789012345", scheme: .mbr, allowVirtual: true, log: { _ in })
+        let vol = try mountPoint(of: disk)
+        XCTAssertEqual(try diskutilPlist("info", "-plist", vol.path)["VolumeName"] as? String, "12345678901")
+    }
+
+    func testSilentOnlyDoesNotInstallBypassWrapper() throws {
+        let iso = try makeWindowsISO(installMiB: 2)
+        let disk = try makeTargetDisk(mib: 200)
+        var options = WriteOptions(mode: .windows)
+        options.allowVirtual = true
+        options.unattend = Unattend(options: [.silentInstall])
+        try Writer(image: iso, target: disk, options: options, log: { _ in }).run()
+        let vol = try mountPoint(of: disk)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: vol.appendingPathComponent("setup.dll").path))
+        XCTAssertEqual(Writer.fileSize(vol.appendingPathComponent("sources/appraiserres.dll")), 1000)
+    }
+
+    func testWindowsRefusesOversizedISO() throws {
+        let iso = try makeWindowsISO(installMiB: 16)
+        let disk = try makeTargetDisk(mib: 8)
+        var options = WriteOptions(mode: .windows)
+        options.allowVirtual = true
+        XCTAssertThrowsError(try Writer(image: iso, target: disk, options: options, log: { _ in }).run())
+    }
 
     func testDDWritesExactBytes() throws {
         let img = work.appendingPathComponent("linux.img")
@@ -260,5 +309,69 @@ final class IntegrationTests: XCTestCase {
         let disk = try makeTargetDisk(mib: 8)
         XCTAssertThrowsError(try Disk.validateTarget(disk, allowVirtual: false))
         XCTAssertNoThrow(try Disk.validateTarget(disk, allowVirtual: true))
+    }
+
+    func testDDWritesCompressedXZAndGZipImages() throws {
+        var payload = Data(count: 2 * 1024 * 1024 + 512)
+        payload.withUnsafeMutableBytes { arc4random_buf($0.baseAddress, $0.count) }
+        payload[510] = 0x55; payload[511] = 0xAA
+
+        // 1. XZ via Apple Compression
+        var dst = [UInt8](repeating: 0, count: payload.count + 4096)
+        let xzCount = payload.withUnsafeBytes {
+            compression_encode_buffer(&dst, dst.count, $0.bindMemory(to: UInt8.self).baseAddress!,
+                                      payload.count, nil, COMPRESSION_LZMA)
+        }
+        XCTAssertGreaterThan(xzCount, 0)
+        let xzURL = work.appendingPathComponent("disk.img.xz")
+        try Data(dst.prefix(xzCount)).write(to: xzURL)
+        let xzInfo = try ImageInfo.inspect(xzURL)
+        XCTAssertEqual(xzInfo.compressedFormat, .xz)
+        XCTAssertEqual(xzInfo.recommendedMode, .dd)
+
+        let disk1 = try makeTargetDisk(mib: 8)
+        var opt = WriteOptions(mode: .dd)
+        opt.allowVirtual = true
+        try Writer(image: xzURL, target: disk1, options: opt, log: { _ in }).run()
+        let h1 = try FileHandle(forReadingFrom: URL(fileURLWithPath: "/dev/r\(disk1)"))
+        defer { try? h1.close() }
+        XCTAssertEqual(try h1.read(upToCount: payload.count), payload)
+
+        // 2. GZIP via /usr/bin/gzip
+        let rawURL = work.appendingPathComponent("raw.img")
+        try payload.write(to: rawURL)
+        try sh("/usr/bin/gzip", ["-k", rawURL.path])
+        let gzURL = work.appendingPathComponent("raw.img.gz")
+        XCTAssertEqual(try ImageInfo.inspect(gzURL).compressedFormat, .gzip)
+
+        let disk2 = try makeTargetDisk(mib: 8)
+        try Writer(image: gzURL, target: disk2, options: opt, log: { _ in }).run()
+        let h2 = try FileHandle(forReadingFrom: URL(fileURLWithPath: "/dev/r\(disk2)"))
+        defer { try? h2.close() }
+        XCTAssertEqual(try h2.read(upToCount: payload.count), payload)
+    }
+
+    func testBadBlocksCheckAndNonBootableNTFSWithClusterSize() throws {
+        let disk = try makeTargetDisk(mib: 32)
+        var lastP = -1.0
+        let bad = try DiskCheck.checkBadBlocks(disk, passes: 1, allowVirtual: true, log: { _ in }, progress: { p in
+            XCTAssertGreaterThanOrEqual(p, lastP)
+            lastP = p
+        })
+        XCTAssertEqual(bad, 0)
+
+        try Writer.format(disk, fileSystem: .ntfs, label: "NTFS_TEST", scheme: .mbr,
+                          clusterSize: 8192, quickFormat: false, badBlocksPasses: 0,
+                          allowVirtual: true, log: { _ in })
+        let parts = try Writer.partitions(Disk.info(disk))
+        XCTAssertEqual(parts.count, 1)
+        _ = try? diskutil("mount", "readOnly", parts[0].id)
+        var info = try diskutilPlist("info", "-plist", parts[0].id)
+        for _ in 0..<20 where (info["MountPoint"] as? String ?? "").isEmpty {
+            Thread.sleep(forTimeInterval: 0.5)
+            info = try diskutilPlist("info", "-plist", parts[0].id)
+        }
+        XCTAssertEqual(info["FilesystemType"] as? String, "ntfs")
+        XCTAssertEqual(info["VolumeName"] as? String, "NTFS_TEST")
     }
 }

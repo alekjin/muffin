@@ -4,6 +4,7 @@ import Foundation
 public final class MountedImage {
     public let root: URL
     private let device: String
+    private let mountRoot: URL?
     private var attached = true
 
     public init(_ image: URL) throws {
@@ -11,20 +12,30 @@ public final class MountedImage {
         if let existing = Self.existingMount(of: image) {
             root = existing
             device = ""
+            mountRoot = nil
             attached = false
             return
         }
-        let mountRoot = FileManager.default.temporaryDirectory.appendingPathComponent("muffin-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: mountRoot, withIntermediateDirectories: true)
-        let result = try plist("/usr/bin/hdiutil", ["attach", "-readonly", "-nobrowse", "-noverify", "-noautoopen",
-                                                    "-plist", "-mountroot", mountRoot.path, image.path])
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("muffin-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        mountRoot = dir
+        let result: [String: Any]
+        do {
+            result = try plist("/usr/bin/hdiutil", ["attach", "-readonly", "-nobrowse", "-noverify", "-noautoopen",
+                                                    "-plist", "-mountroot", dir.path, image.path])
+        } catch {
+            try? FileManager.default.removeItem(at: dir)
+            throw error
+        }
         let entities = (result["system-entities"] as? [[String: Any]]) ?? []
         guard let device = entities.first.flatMap({ $0["dev-entry"] as? String }) else {
+            try? FileManager.default.removeItem(at: dir)
             throw MuffinError("hdiutil did not attach \(image.lastPathComponent)")
         }
         self.device = device
         guard let mount = entities.compactMap({ $0["mount-point"] as? String }).first else {
             _ = try? sh("/usr/bin/hdiutil", ["detach", device, "-force"])
+            try? FileManager.default.removeItem(at: dir)
             throw MuffinError("\(image.lastPathComponent) has no mountable file system (not an ISO?)")
         }
         root = URL(fileURLWithPath: mount)
@@ -46,6 +57,7 @@ public final class MountedImage {
         guard attached else { return }
         attached = false
         _ = try? sh("/usr/bin/hdiutil", ["detach", device, "-force"])
+        if let mountRoot { try? FileManager.default.removeItem(at: mountRoot) }
     }
 
     deinit { detach() }
@@ -79,12 +91,29 @@ public struct ImageInfo: Sendable {
     public let installImage: String?
     public let largestFile: Int64
     public let isHybrid: Bool      // has an MBR boot signature (isohybrid / disk image)
+    public let compressedFormat: CompressedFormat?
+
+    public init(url: URL, size: Int64, volumeLabel: String?, isWindows: Bool, hasBootmgr: Bool,
+                efiArchs: [String], installImage: String?, largestFile: Int64, isHybrid: Bool,
+                compressedFormat: CompressedFormat?) {
+        self.url = url
+        self.size = size
+        self.volumeLabel = volumeLabel
+        self.isWindows = isWindows
+        self.hasBootmgr = hasBootmgr
+        self.efiArchs = efiArchs
+        self.installImage = installImage
+        self.largestFile = largestFile
+        self.isHybrid = isHybrid
+        self.compressedFormat = compressedFormat
+    }
 
     public var recommendedMode: WriteMode { isWindows ? .windows : .dd }
     public var needsWimSplit: Bool { largestFile >= fat32MaxFile }
 
     public var summary: String {
         var s = "\(url.lastPathComponent): \(ByteCountFormatter.string(fromByteCount: size, countStyle: .decimal))"
+        if let compressedFormat { s += ", \(compressedFormat.rawValue)-compressed image" }
         if let volumeLabel { s += ", label '\(volumeLabel)'" }
         s += isWindows ? ", Windows installer" : (isHybrid ? ", bootable hybrid image" : ", generic image")
         if !efiArchs.isEmpty { s += ", UEFI (\(efiArchs.joined(separator: ", ")))" }
@@ -94,22 +123,31 @@ public struct ImageInfo: Sendable {
     }
 
     public static func inspect(_ url: URL) throws -> ImageInfo {
-        let attrs = try FileManager.default.attributesOfItem(atPath: url.path)
+        let resolved = url.resolvingSymlinksInPath()
+        let attrs = try FileManager.default.attributesOfItem(atPath: resolved.path)
+        guard (attrs[.type] as? FileAttributeType) == .typeRegular else {
+            throw MuffinError("\(url.lastPathComponent) is not a regular file")
+        }
         let size = (attrs[.size] as? NSNumber)?.int64Value ?? 0
-        let isHybrid = hasMBRSignature(url)
+        if let compressed = CompressedFormat.detect(resolved) {
+            return ImageInfo(url: url, size: size, volumeLabel: nil, isWindows: false, hasBootmgr: false, efiArchs: [],
+                             installImage: nil, largestFile: 0, isHybrid: false, compressedFormat: compressed)
+        }
+        let isHybrid = hasMBRSignature(resolved)
 
-        guard let mounted = try? MountedImage(url) else {
+        guard let mounted = try? MountedImage(resolved) else {
             // Raw disk images (.img, Raspberry Pi, ...) don't mount as ISO: DD only.
-            return ImageInfo(url: url, size: size, volumeLabel: iso9660Label(url), isWindows: false, hasBootmgr: false, efiArchs: [],
-                             installImage: nil, largestFile: 0, isHybrid: isHybrid)
+            return ImageInfo(url: url, size: size, volumeLabel: iso9660Label(resolved), isWindows: false, hasBootmgr: false, efiArchs: [],
+                             installImage: nil, largestFile: 0, isHybrid: isHybrid, compressedFormat: nil)
         }
         defer { mounted.detach() }
-        return inspect(url, mounted: mounted)
+        return inspect(resolved, mounted: mounted)
     }
 
     static func inspect(_ url: URL, mounted: MountedImage) -> ImageInfo {
         let size = ((try? FileManager.default.attributesOfItem(atPath: url.path)[.size]) as? NSNumber)?.int64Value ?? 0
         let isHybrid = hasMBRSignature(url)
+        let label = (try? mounted.root.resourceValues(forKeys: [.volumeNameKey]).volumeName) ?? mounted.root.lastPathComponent
 
         // Same markers as Rufus' check_iso_props(): install image + bootmgr / EFI loader.
         let install = ["sources/install.wim", "sources/install.esd", "sources/install.swm"].first { mounted.find($0) != nil }
@@ -127,10 +165,10 @@ public struct ImageInfo: Sendable {
                 largest = max(largest, Int64((try? f.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0))
             }
         }
-        return ImageInfo(url: url, size: size, volumeLabel: mounted.root.lastPathComponent,
+        return ImageInfo(url: url, size: size, volumeLabel: label,
                          isWindows: install != nil && (bootmgr || !efiArchs.isEmpty), hasBootmgr: bootmgr,
                          efiArchs: efiArchs, installImage: install.map { mounted.find($0)!.path.replacingOccurrences(of: mounted.root.path + "/", with: "") },
-                         largestFile: largest, isHybrid: isHybrid)
+                         largestFile: largest, isHybrid: isHybrid, compressedFormat: nil)
     }
 
     /// Volume ID from the ISO9660 primary volume descriptor (sector 16), for images hdiutil can't mount
