@@ -1,89 +1,137 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0.3" y2="1">
-      <stop offset="0" stop-color="#FFE9F1"/>
-      <stop offset="1" stop-color="#FFD3E2"/>
+    <!-- tile: warm cream, lit from the top like current macOS icons -->
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFF7EC"/>
+      <stop offset="1" stop-color="#FFD9B0"/>
     </linearGradient>
-    <linearGradient id="cup" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#8FD3F4"/>
-      <stop offset="1" stop-color="#5BB4E8"/>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.9"/>
+      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0"/>
     </linearGradient>
-    <linearGradient id="top" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#E0A06A"/>
-      <stop offset="1" stop-color="#B8733F"/>
+    <!-- pleated paper cup -->
+    <linearGradient id="cup" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8ED0F2"/>
+      <stop offset="0.35" stop-color="#B5E2F8"/>
+      <stop offset="1" stop-color="#4E9FD6"/>
     </linearGradient>
-    <linearGradient id="frost" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#FFF6FA"/>
-      <stop offset="1" stop-color="#FFD6E6"/>
+    <linearGradient id="cupShade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1D4F7A" stop-opacity="0.45"/>
+      <stop offset="0.22" stop-color="#1D4F7A" stop-opacity="0"/>
+      <stop offset="0.85" stop-color="#1D4F7A" stop-opacity="0"/>
+      <stop offset="1" stop-color="#1D4F7A" stop-opacity="0.25"/>
     </linearGradient>
-    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#C3CAD3"/>
-      <stop offset="0.45" stop-color="#FBFCFD"/>
-      <stop offset="1" stop-color="#B3BBC5"/>
-    </linearGradient>
-    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%">
-      <feDropShadow dx="0" dy="16" stdDeviation="20" flood-color="#C2477A" flood-opacity="0.22"/>
-    </filter>
+    <!-- baked top -->
+    <radialGradient id="top" cx="0.42" cy="0.28" r="0.75">
+      <stop offset="0" stop-color="#F7CF8C"/>
+      <stop offset="0.45" stop-color="#E2A15C"/>
+      <stop offset="1" stop-color="#A9622C"/>
+    </radialGradient>
+    <radialGradient id="berry" cx="0.35" cy="0.3" r="0.8">
+      <stop offset="0" stop-color="#6E73C9"/>
+      <stop offset="0.6" stop-color="#3A3D8C"/>
+      <stop offset="1" stop-color="#23255E"/>
+    </radialGradient>
+    <clipPath id="cupClip">
+      <path d="M 262 560 L 762 560 L 716 818 Q 708 858 668 858 L 356 858 Q 316 858 308 818 Z"/>
+    </clipPath>
+    <filter id="blur24" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="24"/></filter>
+    <filter id="blur10" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="10"/></filter>
+    <filter id="blur4" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4"/></filter>
   </defs>
 
-  <!-- macOS icon tile -->
+  <!-- macOS icon tile, with the standard soft drop shadow -->
+  <rect x="100" y="112" width="824" height="824" rx="186" fill="#000000" opacity="0.28" filter="url(#blur10)"/>
   <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bg)"/>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="none" stroke="url(#rim)" stroke-width="4"/>
 
-  <!-- sparkles -->
-  <g fill="#FFFFFF">
-    <path d="M 236 248 l 12 30 l 30 12 l -30 12 l -12 30 l -12 -30 l -30 -12 l 30 -12 z"/>
-    <path d="M 792 300 l 8 20 l 20 8 l -20 8 l -8 20 l -8 -20 l -20 -8 l 20 -8 z"/>
-    <path d="M 812 704 l 9 22 l 22 9 l -22 9 l -9 22 l -9 -22 l -22 -9 l 22 -9 z" fill-opacity="0.85"/>
+  <!-- contact shadow -->
+  <ellipse cx="512" cy="862" rx="230" ry="26" fill="#7A3F12" opacity="0.28" filter="url(#blur24)"/>
+
+  <!-- cup -->
+  <g clip-path="url(#cupClip)">
+    <rect x="250" y="540" width="524" height="330" fill="url(#cup)"/>
+    <!-- pleats: thin folds converging toward the base -->
+    <g stroke-linecap="round">
+      <g stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="10">
+        <line x1="318" y1="560" x2="356" y2="860"/>
+        <line x1="400" y1="560" x2="420" y2="860"/>
+        <line x1="482" y1="560" x2="490" y2="860"/>
+        <line x1="564" y1="560" x2="558" y2="860"/>
+        <line x1="646" y1="560" x2="626" y2="860"/>
+        <line x1="724" y1="560" x2="688" y2="860"/>
+      </g>
+      <g stroke="#2C6FA6" stroke-opacity="0.35" stroke-width="8">
+        <line x1="358" y1="560" x2="388" y2="860"/>
+        <line x1="440" y1="560" x2="455" y2="860"/>
+        <line x1="522" y1="560" x2="524" y2="860"/>
+        <line x1="604" y1="560" x2="592" y2="860"/>
+        <line x1="686" y1="560" x2="657" y2="860"/>
+      </g>
+    </g>
+    <rect x="250" y="540" width="524" height="330" fill="url(#cupShade)"/>
+    <!-- the top overhang casts a soft shadow onto the cup -->
+    <ellipse cx="512" cy="566" rx="290" ry="34" fill="#5A2E0E" opacity="0.45" filter="url(#blur10)"/>
   </g>
 
-  <g filter="url(#soft)">
-    <!-- USB-A plug on top, like a candle -->
-    <rect x="440" y="168" width="144" height="168" rx="22" fill="url(#metal)" stroke="#9AA3AE" stroke-width="7"/>
-    <rect x="470" y="208" width="30" height="30" rx="7" fill="#5A6170"/>
-    <rect x="524" y="208" width="30" height="30" rx="7" fill="#5A6170"/>
+  <!-- domed top -->
+  <path d="M 226 566
+           C 188 500 214 420 290 392
+           C 312 330 384 290 450 300
+           C 478 266 546 266 574 300
+           C 640 290 712 330 734 392
+           C 810 420 836 500 798 566
+           C 730 602 294 602 226 566 Z" fill="url(#top)"/>
+  <!-- underside rim, a little darker where it bakes over the cup -->
+  <path d="M 226 566 C 294 602 730 602 798 566 C 790 588 740 606 512 608 C 284 606 234 588 226 566 Z"
+        fill="#8A4A1C" opacity="0.55"/>
+  <!-- baked crumb texture -->
+  <g fill="#9A5622" opacity="0.18" filter="url(#blur4)">
+    <ellipse cx="330" cy="430" rx="34" ry="16"/>
+    <ellipse cx="540" cy="470" rx="40" ry="14"/>
+    <ellipse cx="690" cy="410" rx="30" ry="14"/>
+    <ellipse cx="420" cy="540" rx="44" ry="12"/>
+    <ellipse cx="610" cy="540" rx="40" ry="12"/>
+    <ellipse cx="500" cy="330" rx="30" ry="12"/>
+  </g>
+  <!-- soft specular highlight -->
+  <ellipse cx="420" cy="380" rx="120" ry="58" fill="#FFF3D6" opacity="0.65" filter="url(#blur24)" transform="rotate(-14 420 380)"/>
 
-    <!-- chubby paper cup = the stick's body -->
-    <path d="M 262 560 L 762 560 L 712 820 Q 704 862 662 862 L 362 862 Q 320 862 312 820 Z" fill="url(#cup)"/>
-    <g stroke="#FFFFFF" stroke-opacity="0.45" stroke-width="12" stroke-linecap="round">
-      <line x1="338" y1="590" x2="366" y2="830"/>
-      <line x1="686" y1="590" x2="658" y2="830"/>
+  <!-- sugar crumbs -->
+  <g fill="#FFF1D8" opacity="0.9">
+    <rect x="352" y="452" width="22" height="14" rx="5" transform="rotate(-18 363 459)"/>
+    <rect x="602" y="360" width="20" height="13" rx="5" transform="rotate(22 612 366)"/>
+    <rect x="676" y="476" width="22" height="14" rx="5" transform="rotate(-8 687 483)"/>
+    <rect x="478" y="512" width="18" height="12" rx="5" transform="rotate(14 487 518)"/>
+    <rect x="300" y="520" width="18" height="12" rx="5" transform="rotate(30 309 526)"/>
+  </g>
+
+  <!-- blueberries, half sunk into the crumb -->
+  <g>
+    <g transform="translate(470 420)">
+      <ellipse cx="0" cy="12" rx="40" ry="18" fill="#6B3410" opacity="0.35" filter="url(#blur4)"/>
+      <circle r="38" fill="url(#berry)"/>
+      <ellipse cx="-12" cy="-14" rx="11" ry="7" fill="#FFFFFF" opacity="0.6"/>
     </g>
-
-    <!-- puffy muffin top -->
-    <path d="M 238 572
-             C 196 500 238 404 330 384
-             C 360 330 440 312 512 330
-             C 584 312 664 330 694 384
-             C 786 404 828 500 786 572
-             C 700 606 324 606 238 572 Z" fill="url(#top)"/>
-    <!-- pink frosting drip -->
-    <path d="M 300 420
-             C 340 372 420 356 512 362
-             C 604 356 684 372 724 420
-             C 742 446 720 470 700 462
-             C 690 500 650 500 640 470
-             C 618 500 580 498 570 468
-             C 548 500 500 500 490 468
-             C 468 498 430 498 420 466
-             C 398 494 360 492 352 462
-             C 326 476 286 452 300 420 Z" fill="url(#frost)"/>
-    <!-- sprinkles -->
-    <g stroke-width="12" stroke-linecap="round">
-      <line x1="388" y1="404" x2="408" y2="392" stroke="#7DD3C0"/>
-      <line x1="470" y1="384" x2="476" y2="406" stroke="#FFC857"/>
-      <line x1="552" y1="392" x2="574" y2="400" stroke="#8FB8FF"/>
-      <line x1="628" y1="404" x2="640" y2="424" stroke="#FF7FA8"/>
-      <line x1="436" y1="432" x2="456" y2="440" stroke="#B794F6"/>
-      <line x1="592" y1="436" x2="600" y2="452" stroke="#7DD3C0"/>
+    <g transform="translate(624 452)">
+      <ellipse cx="0" cy="12" rx="36" ry="16" fill="#6B3410" opacity="0.35" filter="url(#blur4)"/>
+      <circle r="34" fill="url(#berry)"/>
+      <ellipse cx="-10" cy="-12" rx="10" ry="6" fill="#FFFFFF" opacity="0.6"/>
     </g>
-
-    <!-- cute face on the cup -->
-    <ellipse cx="438" cy="684" rx="22" ry="28" fill="#2E3A59"/>
-    <ellipse cx="586" cy="684" rx="22" ry="28" fill="#2E3A59"/>
-    <circle cx="446" cy="672" r="8" fill="#FFFFFF"/>
-    <circle cx="594" cy="672" r="8" fill="#FFFFFF"/>
-    <ellipse cx="392" cy="736" rx="34" ry="20" fill="#FF8FB3" fill-opacity="0.75"/>
-    <ellipse cx="632" cy="736" rx="34" ry="20" fill="#FF8FB3" fill-opacity="0.75"/>
-    <path d="M 486 738 Q 512 770 538 738" stroke="#2E3A59" stroke-width="12" fill="none" stroke-linecap="round"/>
+    <g transform="translate(372 506)">
+      <ellipse cx="0" cy="10" rx="32" ry="14" fill="#6B3410" opacity="0.35" filter="url(#blur4)"/>
+      <circle r="30" fill="url(#berry)"/>
+      <ellipse cx="-9" cy="-11" rx="9" ry="5" fill="#FFFFFF" opacity="0.6"/>
+    </g>
+    <g transform="translate(560 346)">
+      <ellipse cx="0" cy="9" rx="28" ry="12" fill="#6B3410" opacity="0.35" filter="url(#blur4)"/>
+      <circle r="26" fill="url(#berry)"/>
+      <ellipse cx="-8" cy="-9" rx="8" ry="5" fill="#FFFFFF" opacity="0.6"/>
+    </g>
+    <g transform="translate(704 530)">
+      <ellipse cx="0" cy="8" rx="26" ry="11" fill="#6B3410" opacity="0.35" filter="url(#blur4)"/>
+      <circle r="24" fill="url(#berry)"/>
+      <ellipse cx="-7" cy="-8" rx="7" ry="4" fill="#FFFFFF" opacity="0.6"/>
+    </g>
   </g>
 </svg>
