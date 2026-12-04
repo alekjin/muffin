@@ -46,6 +46,9 @@ final class IntegrationTests: XCTestCase {
         try fm.createDirectory(at: p2, withIntermediateDirectories: true)
         fm.createFile(atPath: p1.appendingPathComponent("winpe.txt").path, contents: Data("pe".utf8))
         fm.createFile(atPath: p2.appendingPathComponent("setup.txt").path, contents: Data("setup".utf8))
+        let config = p2.appendingPathComponent("Windows/System32/config")
+        try fm.createDirectory(at: config, withIntermediateDirectories: true)
+        try Hive.addKey(emptyHive(), parent: [], name: "Setup", dwords: []).write(to: config.appendingPathComponent("SYSTEM"))
         var random = Data(count: installMiB * 1024 * 1024)
         random.withUnsafeMutableBytes { arc4random_buf($0.baseAddress, $0.count) }
         try random.write(to: p2.appendingPathComponent("big.bin"))
@@ -95,6 +98,14 @@ final class IntegrationTests: XCTestCase {
         let parts = ((try diskutilPlist("list", "-plist", disk)["AllDisksAndPartitions"] as? [[String: Any]])?.first?["Partitions"] as? [[String: Any]]) ?? []
         let mount = try XCTUnwrap(parts.compactMap { $0["MountPoint"] as? String }.last)
         return URL(fileURLWithPath: mount)
+    }
+
+    func assertLabConfig(in bootWim: URL, file: StaticString = #filePath, line: UInt = #line) throws {
+        let out = work.appendingPathComponent("hive-\(UUID().uuidString)")
+        try cwimCall { cwim_extract_file(bootWim.path, 2, "/Windows/System32/config/SYSTEM", out.path, $0, $1) }
+        let r = try HiveReader(Data(contentsOf: out.appendingPathComponent("SYSTEM")))
+        let lab = try XCTUnwrap(r.key(["Setup", "LabConfig"]), file: file, line: line)
+        for n in Unattend.bypassNames { XCTAssertEqual(r.dword(lab, n), 1, n, file: file, line: line) }
     }
 
     // MARK: tests
@@ -151,7 +162,9 @@ final class IntegrationTests: XCTestCase {
         let out = work.appendingPathComponent("extract")
         try cwimCall { cwim_extract_file(vol.appendingPathComponent("sources/boot.wim").path, 2, "/Autounattend.xml", out.path, $0, $1) }
         let xml = try String(contentsOf: out.appendingPathComponent("Autounattend.xml"), encoding: .utf8)
-        XCTAssertTrue(xml.contains("BypassTPMCheck"))
+        XCTAssertFalse(xml.contains("BypassTPMCheck"), "bypass keys go in the SYSTEM hive")
+        XCTAssertTrue(xml.contains("<settings pass=\"windowsPE\">"), "silent install still needs windowsPE")
+        try assertLabConfig(in: vol.appendingPathComponent("sources/boot.wim"))
         XCTAssertTrue(xml.contains("<Name>muffin</Name>"))
         XCTAssertTrue(xml.contains("<UILanguage>ko-KR</UILanguage>"))
         _ = try XMLDocument(xmlString: xml)
@@ -198,10 +211,15 @@ final class IntegrationTests: XCTestCase {
 
         let parts = try Writer.partitions(Disk.info(disk))
         XCTAssertEqual(parts.count, 2)
-        let uefiPart = (scheme == .mbr) ? parts[1] : parts[0]
-        let ntfsPart = (scheme == .mbr) ? parts[0] : parts[1]
-        if scheme == .gpt && diskSize == "8g" {
-            XCTAssertEqual(uefiPart.content, "EFI")
+        // Rufus' layout: NTFS at 1 MiB, UEFI:NTFS (1 MiB image in 33 tracks) at the end, no ESP.
+        let ntfsPart = parts[0], uefiPart = parts[1]
+        let size = try Disk.info(disk).size
+        XCTAssertEqual(ntfsPart.offset, 1024 * 1024)
+        XCTAssertEqual(uefiPart.size, 1_064_448)
+        XCTAssertEqual(uefiPart.offset, (size - (scheme == .gpt ? 33 * 512 : 0) - 1_064_448) / 32256 * 32256)
+        XCTAssertEqual(ntfsPart.size % 4096, 0)
+        if scheme == .gpt {
+            XCTAssertEqual(parts.map(\.content), ["Microsoft Basic Data", "Microsoft Basic Data"])
         }
         // macOS mounts NTFS read-only: enough to check what Windows Setup will see.
         _ = try? diskutil("mount", "readOnly", ntfsPart.id)
@@ -220,16 +238,28 @@ final class IntegrationTests: XCTestCase {
         XCTAssertEqual(Writer.fileSize(vol.appendingPathComponent("sources/appraiserres.dll")), 0)
         XCTAssertTrue(fm.fileExists(atPath: vol.appendingPathComponent("setup.dll").path))
         try cwimCall { cwim_verify(vol.appendingPathComponent("sources/install.wim").path, nil, $0, $1) }
-        let out = work.appendingPathComponent("extract-\(scheme.rawValue)-\(diskSize ?? "200m")")
-        try cwimCall { cwim_extract_file(vol.appendingPathComponent("sources/boot.wim").path, 2, "/Autounattend.xml", out.path, $0, $1) }
-        XCTAssertTrue(try String(contentsOf: out.appendingPathComponent("Autounattend.xml"), encoding: .utf8).contains("BypassTPMCheck"))
+        // Like Rufus: LabConfig in boot.wim's SYSTEM hive, windowsPE pass disabled, answer file in $OEM$.
+        try assertLabConfig(in: vol.appendingPathComponent("sources/boot.wim"))
+        let xml = try String(contentsOf: vol.appendingPathComponent("sources/$OEM$/$$/Panther/unattend.xml"), encoding: .utf8)
+        XCTAssertTrue(xml.contains("<settings pass=\"disabled\">"))
+        XCTAssertFalse(xml.contains("<settings pass=\"windowsPE\">"))
+        XCTAssertTrue(xml.contains("BypassNRO"))
+        XCTAssertFalse(xml.replacingOccurrences(of: "\r\n", with: "").contains("\n"), "CRLF, like Rufus")
 
-        // UEFI:NTFS partition holds Rufus' image byte for byte.
+        // UEFI:NTFS partition holds Rufus' image. On GPT it is basic data, so macOS mounts it and
+        // writes .fseventsd (as with a Rufus drive): compare the boot sector, then the files.
         let img = try Data(contentsOf: try XCTUnwrap(Writer.resource("uefi-ntfs", "img")))
         let h = try FileHandle(forReadingFrom: URL(fileURLWithPath: "/dev/r\(disk)"))
         defer { try? h.close() }
         try h.seek(toOffset: UInt64(uefiPart.offset))
-        XCTAssertEqual(try h.read(upToCount: img.count), img)
+        if scheme == .mbr {
+            XCTAssertEqual(try h.read(upToCount: img.count), img)
+        } else {
+            XCTAssertEqual(try h.read(upToCount: 512), img.prefix(512))
+            let uefiMount = try XCTUnwrap(try diskutilPlist("info", "-plist", uefiPart.id)["MountPoint"] as? String)
+            XCTAssertTrue(fm.fileExists(atPath: uefiMount + "/EFI/Boot/bootx64.efi"))
+            XCTAssertTrue(fm.fileExists(atPath: uefiMount + "/EFI/Rufus/ntfs_x64.efi"))
+        }
 
         if scheme == .mbr {
             let fd = open("/dev/r\(disk)", O_RDONLY)

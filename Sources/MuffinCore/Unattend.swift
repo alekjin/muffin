@@ -1,8 +1,8 @@
 import Foundation
 
 /// Windows User Experience options. Port of Rufus' CreateUnattendXml() (src/wue.c).
-/// Options that need a Windows host (copy host locale/timezone, offline registry
-/// editing, 2023-signed bootloader swap) are not ported.
+/// Options that need a Windows host (copy host locale/timezone, 2023-signed
+/// bootloader swap) are not ported.
 public struct UnattendOptions: OptionSet, Sendable, Hashable {
     public let rawValue: Int
     public init(rawValue: Int) { self.rawValue = rawValue }

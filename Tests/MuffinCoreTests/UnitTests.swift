@@ -250,3 +250,17 @@ final class LocalizationTests: XCTestCase {
         }
     }
 }
+
+final class PartitionTableTests: XCTestCase {
+    /// Numbers from a 123 GB SanDisk written by Rufus (NTFS + UEFI:NTFS, GPT).
+    func testRufusLayoutMatchesRufus() {
+        let l = PartitionTable.rufusLayout(diskSize: 123_048_296_448, blockSize: 512, extraSize: 1_048_576, gpt: true, clusterSize: 4096)
+        XCTAssertEqual(l, .init(mainOffset: 1_048_576, mainSize: 123_046_121_472, extraOffset: 123_047_188_992, extraSize: 1_064_448))
+    }
+
+    func testCRC32AndGUID() {
+        XCTAssertEqual(PartitionTable.crc32(Array("123456789".utf8)), 0xCBF4_3926)
+        XCTAssertEqual(PartitionTable.guid("EBD0A0A2-B9E5-4433-87C0-68B6B72699C7"),
+                       [0xA2, 0xA0, 0xD0, 0xEB, 0xE5, 0xB9, 0x33, 0x44, 0x87, 0xC0, 0x68, 0xB6, 0xB7, 0x26, 0x99, 0xC7])
+    }
+}

@@ -156,8 +156,9 @@ int cwim_add_file(const char *wim_path, int image_index, const char *src_path,
 	cmd.add.add_flags = WIMLIB_ADD_FLAG_NO_ACLS;
 
 	r = wimlib_update_image(wim, image_index, &cmd, 1, 0);
+	/* Like Rufus: compact in place, so boot.wim stays the size (and one extent) it was. */
 	if (r == 0)
-		r = wimlib_overwrite(wim, WIMLIB_WRITE_FLAG_IGNORE_READONLY_FLAG, 0);
+		r = wimlib_overwrite(wim, WIMLIB_WRITE_FLAG_IGNORE_READONLY_FLAG | WIMLIB_WRITE_FLAG_UNSAFE_COMPACT, 0);
 	wimlib_free(wim);
 	if (r != 0)
 		return fail_wim(r, err_buf, err_len);

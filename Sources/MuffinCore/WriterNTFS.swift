@@ -22,50 +22,11 @@ extension Writer {
 
         let isoFiles = try Self.listFiles(mounted.root)
         let isoTotal = isoFiles.reduce(Int64(0)) { $0 + $1.size }
-        let reserve: Int64 = (!mbr && disk.size >= 1024 * 1024 * 1024) ? 256 * 1024 * 1024 : 24 * 1024 * 1024
-        guard isoTotal <= disk.size - reserve else {
+        let blockSize = max(disk.blockSize, 512)
+        let layout = PartitionTable.rufusLayout(diskSize: disk.size, blockSize: blockSize, extraSize: uefiImage.count,
+                                                gpt: !mbr, clusterSize: options.clusterSize > 0 ? options.clusterSize : 4096)
+        guard layout.mainSize > 0, isoTotal <= layout.mainSize - 64 * 1024 * 1024 else {   // NTFS metadata, $LogFile
             throw MuffinError("Image contents (\(ByteCountFormatter.string(fromByteCount: isoTotal, countStyle: .file))) are too large for \(disk.label)")
-        }
-
-        // 1. Partitions. The main one gets a placeholder FAT32 that mkntfs replaces.
-        log("Partitioning \(disk.id) for NTFS + UEFI:NTFS (\(options.scheme.rawValue.uppercased()))...")
-        try diskutil("unmountDisk", "force", disk.id)
-        let main: Part
-        let uefi: Part
-        if mbr {
-            try diskutil("partitionDisk", disk.id, "2", "MBR",
-                         "MS-DOS FAT32", "MUFFIN", "R", "MS-DOS FAT16", "UEFI_NTFS", "16M")
-            let parts = try Self.partitions(disk)
-            guard parts.count == 2, parts[1].size >= Int64(uefiImage.count) else {
-                throw MuffinError("Unexpected MBR partition layout on \(disk.id): \(parts)")
-            }
-            main = parts[0]
-            uefi = parts[1]
-        } else {
-            // On disks >= ~1 GB, diskutil auto-creates a 200 MiB EFI System Partition (ESP);
-            // trying to add a separate 8-32 MiB FAT16 partition at the end fails with -69850/-5344.
-            // Placing UEFI:NTFS directly in that ESP matches UEFI expectations cleanly.
-            try diskutil("partitionDisk", disk.id, "1", "GPT", "MS-DOS FAT32", "MUFFIN", "R")
-            var parts = try Self.partitions(disk)
-            if let esp = parts.first(where: { $0.content == "EFI" }),
-               let data = parts.first(where: { $0.id != esp.id }),
-               esp.size >= Int64(uefiImage.count) {
-                uefi = esp
-                main = data
-            } else {
-                // Small disks (< ~1 GB) omit the auto-ESP: put UEFI_NTFS first, MUFFIN second.
-                try diskutil("partitionDisk", disk.id, "2", "GPT",
-                             "MS-DOS FAT16", "UEFI_NTFS", "16M", "MS-DOS FAT32", "MUFFIN", "R")
-                parts = try Self.partitions(disk)
-                guard parts.count >= 2,
-                      let u = parts.first(where: { $0.volumeName == "UEFI_NTFS" }) ?? parts.first,
-                      let d = parts.first(where: { $0.id != u.id }),
-                      u.size >= Int64(uefiImage.count) else {
-                    throw MuffinError("Unexpected GPT partition layout on \(disk.id): \(parts)")
-                }
-                uefi = u
-                main = d
-            }
         }
         try diskutil("unmountDisk", "force", disk.id)
         try checkCancelled()
@@ -99,48 +60,51 @@ extension Writer {
         defer { if let staging { try? fm.removeItem(at: staging) } }
 
         // 3. One authorized descriptor for the whole disk; partitions are addressed by offset.
-        let fd = try openDevice(disk.rawPath)
-        defer { close(fd) }
-        let blockSize = max(disk.blockSize, 512)
-        log("Formatting \(main.id) as NTFS '\(label)'...")
-        guard cntfs_mkntfs(fd, UInt64(main.offset), UInt64(main.size), UInt32(blockSize),
-                           UInt32(max(options.clusterSize, 0)), label, UInt64(main.offset / Int64(blockSize))) == 0 else {
-            throw MuffinError("mkntfs failed")
-        }
-
-        // 4. Copy: staged (modified) files first, then the ISO; existing files are kept.
-        let stagedSize = staging.map { Self.treeSize($0) } ?? 0
-        let total = stagedSize + max(0, isoTotal - shadowedBytes)
-        let report = ProgressBox { [progress] bytes in progress(0.97 * Double(bytes) / Double(max(total, 1))) }
-        var base: Int64 = 0
-        var copyPasses: [(URL, String)] = []
-        if let staging { copyPasses.append((staging, "customized files")) }
-        copyPasses.append((mounted.root, "ISO files"))
-        for (root, what) in copyPasses {
-            log("Copying \(what) to NTFS...")
-            report.base = base
-            let r = withExtendedLifetime(report) {
-                cntfs_copy_tree(fd, UInt64(main.offset), root.path, { user, bytes in
-                    Unmanaged<ProgressBox>.fromOpaque(user!).takeUnretainedValue().update(bytes)
-                }, Unmanaged.passUnretained(report).toOpaque(), cancelFlagC)
+        // Closed before mountDisk so macOS re-reads the new partition table.
+        do {
+            let fd = try openDevice(disk.rawPath)
+            defer { close(fd) }
+            log("Partitioning \(disk.id) for NTFS + UEFI:NTFS (\(options.scheme.rawValue.uppercased()))...")
+            try PartitionTable.write(fd, layout: layout, diskSize: disk.size, blockSize: blockSize, gpt: !mbr)
+            log("Formatting NTFS '\(label)'...")
+            guard cntfs_mkntfs(fd, UInt64(layout.mainOffset), UInt64(layout.mainSize), UInt32(blockSize),
+                               UInt32(max(options.clusterSize, 0)), label, UInt64(layout.mainOffset / Int64(blockSize))) == 0 else {
+                throw MuffinError("mkntfs failed")
             }
-            if r == -ECANCELED { throw MuffinError("Cancelled") }
-            guard r == 0 else { throw MuffinError("Copy to NTFS failed: \(String(cString: strerror(-r)))") }
-            base += Self.treeSize(root)
-        }
 
-        // 5. UEFI:NTFS partition, then BIOS boot code for MBR.
-        log("Writing UEFI:NTFS partition...")
-        let n = uefiImage.withUnsafeBytes { pwrite(fd, $0.baseAddress, uefiImage.count, off_t(uefi.offset)) }
-        guard n == uefiImage.count else { throw MuffinError("Could not write UEFI:NTFS partition") }
-        if mbr {
-            log("Writing BIOS boot code (Windows 7 MBR + NTFS boot record)...")
-            guard mssys_write_ntfs_bios_boot(fd, UInt32(blockSize), UInt64(main.offset)) == 0 else {
-                throw MuffinError("Could not write NTFS boot records")
+            // 4. Copy: staged (modified) files first, then the ISO; existing files are kept.
+            let stagedSize = staging.map { Self.treeSize($0) } ?? 0
+            let total = stagedSize + max(0, isoTotal - shadowedBytes)
+            let report = ProgressBox { [progress] bytes in progress(0.97 * Double(bytes) / Double(max(total, 1))) }
+            var base: Int64 = 0
+            var copyPasses: [(URL, String)] = []
+            if let staging { copyPasses.append((staging, "customized files")) }
+            copyPasses.append((mounted.root, "ISO files"))
+            for (root, what) in copyPasses {
+                log("Copying \(what) to NTFS...")
+                report.base = base
+                let r = withExtendedLifetime(report) {
+                    cntfs_copy_tree(fd, UInt64(layout.mainOffset), root.path, { user, bytes in
+                        Unmanaged<ProgressBox>.fromOpaque(user!).takeUnretainedValue().update(bytes)
+                    }, Unmanaged.passUnretained(report).toOpaque(), cancelFlagC)
+                }
+                if r == -ECANCELED { throw MuffinError("Cancelled") }
+                guard r == 0 else { throw MuffinError("Copy to NTFS failed: \(String(cString: strerror(-r)))") }
+                base += Self.treeSize(root)
             }
-            try Self.setMBRPartitionType(fd, blockSize: blockSize, index: 1, type: 0xEF)   // UEFI:NTFS as an ESP, like Rufus
+
+            // 5. UEFI:NTFS partition, then BIOS boot code for MBR.
+            log("Writing UEFI:NTFS partition...")
+            let n = uefiImage.withUnsafeBytes { pwrite(fd, $0.baseAddress, uefiImage.count, off_t(layout.extraOffset)) }
+            guard n == uefiImage.count else { throw MuffinError("Could not write UEFI:NTFS partition") }
+            if mbr {
+                log("Writing BIOS boot code (Windows 7 MBR + NTFS boot record)...")
+                guard mssys_write_ntfs_bios_boot(fd, UInt32(blockSize), UInt64(layout.mainOffset)) == 0 else {
+                    throw MuffinError("Could not write NTFS boot records")
+                }
+            }
+            fsync(fd)
         }
-        fsync(fd)
         _ = try? diskutil("mountDisk", disk.id)
         log("Done. macOS shows the NTFS volume read-only; Windows Setup reads it normally.")
     }

@@ -259,8 +259,26 @@ public final class Writer: @unchecked Sendable {
             unattend.uiLanguage = (try? Wim.property(at: bootWim, index: bootIndex, name: "WINDOWS/LANGUAGES/DEFAULT")) ?? "en-US"
         }
 
-        let xml = unattend.xml()
-        if unattend.options.needsWinPE {
+        var xml = unattend.xml()
+        var inBootWim = unattend.options.needsWinPE
+        if unattend.options.contains(.bypassSecureBootTPMRAM) {
+            // Like Rufus: write the LabConfig keys into boot.wim's SYSTEM hive, then drop them from the
+            // windowsPE pass; if the hive can't be patched, the reg add commands in unattend.xml remain.
+            do {
+                try addLabConfig(to: bootWim, index: bootIndex)
+                if unattend.options.intersection(UnattendOptions.winPE) == .bypassSecureBootTPMRAM {
+                    xml = xml.replacingOccurrences(of: "<settings pass=\"windowsPE\">", with: "<settings pass=\"disabled\">")
+                    inBootWim = false
+                } else if let start = xml.range(of: "      <RunSynchronous>\n"),
+                          let end = xml.range(of: "      </RunSynchronous>\n", range: start.upperBound..<xml.endIndex) {
+                    xml.removeSubrange(start.lowerBound..<end.upperBound)
+                }
+            } catch {
+                log("Could not add the LabConfig registry keys to boot.wim (\(error)); using unattend.xml instead")
+            }
+        }
+        xml = xml.replacingOccurrences(of: "\n", with: "\r\n")   // Rufus writes it in Windows text mode
+        if inBootWim {
             // windowsPE pass: answer file must be at the root of boot.wim's setup image.
             let tmp = fm.temporaryDirectory.appendingPathComponent("muffin-\(UUID().uuidString).xml")
             try xml.write(to: tmp, atomically: true, encoding: .utf8)
@@ -275,6 +293,22 @@ public final class Writer: @unchecked Sendable {
             try xml.write(to: panther.appendingPathComponent("unattend.xml"), atomically: false, encoding: .utf8)
             log("Created sources/$OEM$/$$/Panther/unattend.xml")
         }
+    }
+
+    /// Rufus' offline registry edit: HKLM\SYSTEM\Setup\LabConfig\Bypass*Check = 1 in boot.wim's setup image.
+    func addLabConfig(to bootWim: URL, index: Int) throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("muffin-hive-\(UUID().uuidString)")
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+        let hivePath = "/Windows/System32/config/SYSTEM"
+        try Wim.extractFile(from: bootWim, index: index, path: hivePath, to: dir)
+        let hive = dir.appendingPathComponent("SYSTEM")
+        let patched = try Hive.addKey(Data(contentsOf: hive), parent: ["Setup"], name: "LabConfig",
+                                      dwords: Unattend.bypassNames.map { ($0, 1) })
+        try patched.write(to: hive)
+        try Wim.addFile(to: bootWim, index: index, source: hive, destInWim: hivePath)
+        log("Created 'HKLM\\SYSTEM\\Setup\\LabConfig' registry keys in sources/boot.wim (index \(index))")
     }
 
     // MARK: Helpers

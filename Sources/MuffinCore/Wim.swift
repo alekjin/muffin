@@ -42,6 +42,12 @@ public enum Wim {
         guard r == 0 else { throw callError(err, fallback: "wimlib split failed") }
     }
 
+    public static func extractFile(from wim: URL, index: Int, path: String, to dir: URL) throws {
+        var err = [CChar](repeating: 0, count: 512)
+        let r = cwim_extract_file(wim.path, Int32(index), path, dir.path, &err, Int32(err.count))
+        guard r == 0 else { throw callError(err, fallback: "wimlib extract failed") }
+    }
+
     public static func addFile(to wim: URL, index: Int, source: URL, destInWim: String) throws {
         var err = [CChar](repeating: 0, count: 512)
         let r = cwim_add_file(wim.path, Int32(index), source.path, destInWim, &err, Int32(err.count))
