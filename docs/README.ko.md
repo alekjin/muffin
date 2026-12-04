@@ -22,7 +22,7 @@
 
 ---
 
-## 주요 특징 (v1.1.0)
+## 주요 특징 (v1.1.1)
 
 - **Homebrew 없는 단독 실행 (Zero External Dependencies)**: `wimlib 1.14.5`(`CWim`)와 `ntfs-3g`(`CNTFS`)를 C 타깃으로 내장 정적 링크해, `brew install wimlib` 등 별도 설치 없이 순정 macOS에서 모든 기능이 동작합니다.
 - **Universal macOS 바이너리**: SwiftUI + `DiskArbitration` + `authopen` 기반(`x86_64` & `arm64`, macOS 13+). GUI 전체를 root 권한으로 실행하지 않고 원시 디스크 쓰기 시에만 macOS 관리자 인증을 요청합니다.
@@ -49,7 +49,7 @@
 
 ### Universal `.app` 번들 빌드
 
-**다운로드:** [Releases](https://github.com/alekjin/muffin/releases/latest)에서 `MUFFIN-1.1.0.zip`을 받아 압축을 풀고 `MUFFIN.app`을 응용 프로그램 폴더로 옮기세요. 공증(notarization)되지 않은 앱이라 첫 실행 때 macOS가 막습니다. 시스템 설정 → 개인정보 보호 및 보안 → **그래도 열기**를 누르거나 `xattr -dr com.apple.quarantine /Applications/MUFFIN.app`를 실행하세요.
+**다운로드:** [Releases](https://github.com/alekjin/muffin/releases/latest)에서 `MUFFIN-1.1.1.zip`을 받아 압축을 풀고 `MUFFIN.app`을 응용 프로그램 폴더로 옮기세요. 공증(notarization)되지 않은 앱이라 첫 실행 때 macOS가 막습니다. 시스템 설정 → 개인정보 보호 및 보안 → **그래도 열기**를 누르거나 `xattr -dr com.apple.quarantine /Applications/MUFFIN.app`를 실행하세요.
 
 소스에서 빌드:
 

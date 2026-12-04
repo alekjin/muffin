@@ -22,7 +22,7 @@
 
 ---
 
-## Highlights (v1.1.0)
+## Highlights (v1.1.1)
 
 - **Zero External Dependencies on Plain macOS**: Built-in vendored `wimlib 1.14.5` (`CWim`) and `ntfs-3g` (`CNTFS`) run directly inside the app and CLI—no Homebrew, no `brew install wimlib`, and no external binaries required.
 - **Universal macOS Binary**: Native SwiftUI + `DiskArbitration` + `authopen` (`x86_64` & `arm64`, macOS 13+). Never runs the GUI as root; requests administrator authorization only when opening raw disk devices.
@@ -49,7 +49,7 @@
 
 ### Download
 
-Get `MUFFIN-1.1.0.zip` from [Releases](https://github.com/alekjin/muffin/releases/latest), unzip, and move `MUFFIN.app` to Applications. The app is not notarized, so macOS blocks the first launch: open System Settings → Privacy & Security → **Open Anyway**, or run `xattr -dr com.apple.quarantine /Applications/MUFFIN.app`.
+Get `MUFFIN-1.1.1.zip` from [Releases](https://github.com/alekjin/muffin/releases/latest), unzip, and move `MUFFIN.app` to Applications. The app is not notarized, so macOS blocks the first launch: open System Settings → Privacy & Security → **Open Anyway**, or run `xattr -dr com.apple.quarantine /Applications/MUFFIN.app`.
 
 ### Build Universal `.app` Bundle
 

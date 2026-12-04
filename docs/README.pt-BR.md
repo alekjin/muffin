@@ -22,7 +22,7 @@
 
 ---
 
-## Destaques (v1.1.0)
+## Destaques (v1.1.1)
 
 - **Zero dependências externas (sem Homebrew)**: Inclui `wimlib 1.14.5` (`CWim`) e `ntfs-3g` (`CNTFS`) ligados estaticamente, rodando em qualquer macOS padrão sem `brew install wimlib`.
 - **Binário Universal macOS**: SwiftUI + `DiskArbitration` + `authopen` (`x86_64` e `arm64`, macOS 13+). A interface nunca roda como root; solicita senha de administrador apenas ao gravar no dispositivo bruto.
@@ -43,7 +43,7 @@
 
 - **Sistema**: macOS 13.0 (Ventura) ou superior (Apple Silicon e Intel), **sem dependências externas**.
 
-**Download:** baixe `MUFFIN-1.1.0.zip` em [Releases](https://github.com/alekjin/muffin/releases/latest), descompacte e mova `MUFFIN.app` para Aplicativos. O app não é notarizado, então o macOS bloqueia a primeira abertura: Ajustes do Sistema → Privacidade e Segurança → **Abrir Mesmo Assim**, ou execute `xattr -dr com.apple.quarantine /Applications/MUFFIN.app`.
+**Download:** baixe `MUFFIN-1.1.1.zip` em [Releases](https://github.com/alekjin/muffin/releases/latest), descompacte e mova `MUFFIN.app` para Aplicativos. O app não é notarizado, então o macOS bloqueia a primeira abertura: Ajustes do Sistema → Privacidade e Segurança → **Abrir Mesmo Assim**, ou execute `xattr -dr com.apple.quarantine /Applications/MUFFIN.app`.
 
 Compilar a partir do código-fonte:
 

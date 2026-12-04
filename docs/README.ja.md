@@ -22,7 +22,7 @@
 
 ---
 
-## 主な特徴 (v1.1.0)
+## 主な特徴 (v1.1.1)
 
 - **Homebrew 不要の完全スタンドアロン**: `wimlib 1.14.5`（`CWim`）と `ntfs-3g`（`CNTFS`）を内蔵静的リンクしているため、`brew install wimlib` なしで素の macOS で動作します。
 - **Universal macOS バイナリ**: SwiftUI + `DiskArbitration` + `authopen`（`x86_64` / `arm64`、macOS 13+）。アプリ全体を root で起動せず、生ディスクへの書き込み時のみ管理者認証を行います。
@@ -47,7 +47,7 @@
 - **OS**: macOS 13.0 (Ventura) 以降、Apple Silicon (`arm64`) / Intel (`x86_64`)
 - **外部依存**: **なし。** macOS 標準機能と内蔵ライブラリのみで完結します。
 
-**ダウンロード:** [Releases](https://github.com/alekjin/muffin/releases/latest) から `MUFFIN-1.1.0.zip` を入手して展開し、`MUFFIN.app` をアプリケーションフォルダへ移動します。公証されていないため初回起動時に macOS がブロックします。システム設定 → プライバシーとセキュリティ → **このまま開く**、または `xattr -dr com.apple.quarantine /Applications/MUFFIN.app` を実行してください。
+**ダウンロード:** [Releases](https://github.com/alekjin/muffin/releases/latest) から `MUFFIN-1.1.1.zip` を入手して展開し、`MUFFIN.app` をアプリケーションフォルダへ移動します。公証されていないため初回起動時に macOS がブロックします。システム設定 → プライバシーとセキュリティ → **このまま開く**、または `xattr -dr com.apple.quarantine /Applications/MUFFIN.app` を実行してください。
 
 ソースからビルド:
 
